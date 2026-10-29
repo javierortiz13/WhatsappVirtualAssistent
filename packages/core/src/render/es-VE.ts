@@ -1,4 +1,4 @@
-import { GRACE_DAYS, TRIAL_MESSAGES } from "../billing/plans";
+import { GRACE_DAYS, TRIAL_DAYS, TRIAL_MESSAGES } from "../billing/plans";
 import {
   addDays,
   asIsoDate,
@@ -2771,6 +2771,105 @@ function askNameOutbound(body: string, profile: string | null): Outbound {
   return buttons.length ? { type: "buttons", body, buttons } : { type: "text", body };
 }
 
+// ---------------------------------------------------------------- registro rápido (29/10)
+/*
+ * Registro en un minuto (pedido de Javier el 29/10). Textos de la agencia (07/12), voz de pana,
+ * palabra por palabra. Van detrás del interruptor `signup_flow.fast` (o de los números de prueba),
+ * bloqueado en /admin hasta el OK de la agencia.
+ */
+const KIND_BUTTONS = [
+  { id: IDS.signup("kind:personal"), title: "Para mí" },
+  { id: IDS.signup("kind:business"), title: "Para mi negocio" },
+];
+
+/**
+ * Primer mensaje: qué es Rocco y la primera pregunta. Con nombre de perfil, ya pregunta para qué.
+ * `invited` (C-1, RW6i): llegó con un código válido; el aviso de invitación va en cursiva debajo de
+ * la privacidad, igual que en `signupIntro`. El «150» queda solo en el mensaje final.
+ */
+export function signupFastIntro(
+  dashboardUrl: string,
+  name: string | null,
+  invited = false,
+): Outbound {
+  const who =
+    "Soy *Rocco* 🐾, tu pana con las finanzas. Soy un asistente automático: me escribes lo que gastas, en bolívares o en dólares, y yo lo anoto.";
+  const tail = [
+    "",
+    `_Al seguir aceptas la política de privacidad: ${dashboardUrl}/privacidad_`,
+    ...(invited ? [`_${INVITEE_NOTICE}_`] : []),
+  ];
+  if (name)
+    return {
+      type: "buttons",
+      body: [
+        `¡Epa, ${name}! ${who}`,
+        "Armamos tu cuenta aquí mismo, en un minuto. ¿Es para ti o para tu negocio?",
+        ...tail,
+      ].join("\n"),
+      buttons: KIND_BUTTONS,
+    };
+  return {
+    type: "text",
+    body: [
+      `¡Epa! ${who}`,
+      "Armamos tu cuenta aquí mismo, en un minuto. Primero, ¿cómo te llamas?",
+      ...tail,
+    ].join("\n"),
+  };
+}
+
+export function signupFastAskKind(name: string): Outbound {
+  return {
+    type: "buttons",
+    body: `¡Mucho gusto, ${name}! ¿Es para ti o para tu negocio?`,
+    buttons: KIND_BUTTONS,
+  };
+}
+
+export function signupFastAskBusinessName(): Outbound {
+  return { type: "text", body: "¡Dale! ¿Cómo se llama tu negocio?" };
+}
+
+export function signupFastAskCurrency(business: boolean): Outbound {
+  return {
+    type: "buttons",
+    body: business
+      ? "Última pregunta: ¿el negocio gasta más en dólares o en bolívares? Si no me dices la moneda, uso esa."
+      : "Última pregunta: ¿gastas más en dólares o en bolívares? Si no me dices la moneda, uso esa.",
+    buttons: [
+      { id: IDS.signup("cur:USD"), title: "Dólares" },
+      { id: IDS.signup("cur:VES"), title: "Bolívares" },
+    ],
+  };
+}
+
+/** Un solo mensaje al terminar: la prueba, el fundador si le tocó, y la primera acción. */
+export function signupFastDone(v: {
+  name: string;
+  businessName: string | null;
+  founderUntil?: string | null | undefined;
+  trialMessages?: number | null | undefined;
+  /** Pidió «no me escribas» durante el registro (US-SR-03). */
+  stopped?: boolean;
+  /** Ritmo diario v2 (A-0055): el aviso único y E3-reg después de «Arrancamos…», si caben. */
+  v2?: { notice: boolean; ask: boolean };
+}): SignupLast {
+  const lines = [
+    `✅ ¡Listo, ${v.name}! ${v.businessName ? `La cuenta de *${v.businessName}* está creada` : "Tu cuenta está creada"} y tienes *${TRIAL_DAYS} días o ${v.trialMessages ?? TRIAL_MESSAGES} mensajes gratis* para probarme, lo que llegue primero.`,
+  ];
+  if (v.founderUntil)
+    lines.push(
+      "🎁 Y como eres de los primeros, tienes *precio de fundador*: 40 % menos cuando actives tu plan.",
+    );
+  lines.push(
+    "",
+    "Arrancamos: escríbeme un gasto, por ejemplo _gasté 5$ en café_. Para ver todo lo que hago, escribe *ayuda*.",
+  );
+  if (v.stopped) lines.push("", SIGNUP_STOP_DONE_LINE);
+  return withSignupV2(lines.join("\n"), Boolean(v.stopped), v.v2);
+}
+
 /** Lo primero que ve alguien sin cuenta: quién es Rocco, que es gratis, privacidad y su nombre. */
 export function signupIntro(
   dashboardUrl: string,
@@ -3034,7 +3133,12 @@ export function signupRescue(
   if (step === "name")
     body =
       "Hola. Quedó a medias tu cuenta de Rocco. Son unas preguntas cortas, casi todas con botones, y después ya puedes anotar tus gastos.\n¿Seguimos?";
-  else if (step === "kind")
+  // SR-A3 supone N ≥ 2; en el registro rápido puede faltar uno solo: SR-A2, sin número (pendiente
+  // de redacción: una variante para un paso).
+  else if (
+    step === "kind" ||
+    (remaining < 2 && step !== "budget" && step !== "accounts" && step !== "accounts_confirm")
+  )
     body = `${hi} Quedó a medias tu cuenta de Rocco. Faltan unas preguntas cortas, casi todas con botones, y después ya puedes anotar tus gastos.\n¿Seguimos?`;
   else if (step === "budget" || step === "accounts" || step === "accounts_confirm")
     body = `${hi} Tu cuenta de Rocco está casi lista: solo falta un paso, y es opcional.\n¿La terminamos?`;
@@ -3070,7 +3174,7 @@ export function signupTour(
    * tampoco cabe E3-reg, sale como antes. `shown` dice lo que de verdad salió.
    */
   v2: { notice: boolean; ask: boolean } = { notice: false, ask: false },
-): Outbound & { shown?: { notice: boolean; ask: boolean } } {
+): SignupLast {
   const lines = [
     "Así me usas, como si le escribieras a un pana:",
     "• *Gastos:* _gasté 15$ en champú_, una nota de voz o la foto de la factura",
@@ -3091,7 +3195,23 @@ export function signupTour(
     "Arranquemos: escríbeme tu primer gasto, por ejemplo _gasté 5$ en café_.",
   );
   if (stopped) lines.push("", SIGNUP_STOP_DONE_LINE);
-  const base = lines.join("\n");
+  return withSignupV2(lines.join("\n"), stopped, v2);
+}
+
+/** El mensaje final de un registro y lo que de verdad llevó del ritmo diario v2. */
+export type SignupLast = Outbound & { shown?: { notice: boolean; ask: boolean } };
+
+/**
+ * El final de los dos registros (A-0055): sin «no me escribas», el aviso único (`notice`) y E3-reg
+ * (`ask`, con «Sí, dale» y «No, gracias»). Con E3-reg el mensaje lleva botones y no pasa de 1.024:
+ * si no cabe con el aviso, el aviso queda para el primer toque; si tampoco cabe E3-reg, sale como
+ * antes. `shown` dice lo que de verdad salió.
+ */
+function withSignupV2(
+  base: string,
+  stopped: boolean,
+  v2: { notice: boolean; ask: boolean } = { notice: false, ask: false },
+): SignupLast {
   if (stopped || (!v2.notice && !v2.ask)) return { type: "text", body: base };
   const ask = REENGAGE_ASK_LINES["E3-reg"];
   const buttons = [

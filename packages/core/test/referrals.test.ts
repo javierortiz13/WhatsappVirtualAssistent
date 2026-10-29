@@ -33,6 +33,7 @@ import { handleSignup } from "../src/onboarding/chat-signup";
 import { eraseTenant } from "../src/onboarding/erase";
 import {
   INVITE_FIELD,
+  INVITEE_NOTICE,
   inviteReply,
   lateCodeReply,
   REVERSALS_CARD,
@@ -470,6 +471,97 @@ describe("invitaciones (P4-B)", () => {
     );
     expect(b?.extraMessages).toBe(50);
     expect((await referralsOf(a.id)).map((r) => r.via)).toEqual(["chat"]);
+  });
+
+  it("registro rápido con código en el primer mensaje: la invitación y el +50 con la cuenta", async () => {
+    const a = await inviter();
+    const e164 = "584169990002";
+    const cfg = { dashboardUrl: "https://x.test", fastNumbers: [e164] };
+    const input = (text: string | null, replyId: string | null = null) => ({
+      e164,
+      waUserId: null,
+      profileName: "Ana",
+      text,
+      replyId,
+    });
+    await handleSignup(t.db, input(`Hola Rocco, me invitó ${a.code}`), cfg);
+    const [row] = await t.db.select().from(schema.signup).where(eq(schema.signup.e164, e164));
+    expect(row?.data).toEqual({ flow: "fast", name: "Ana", ref: a.code });
+    await handleSignup(t.db, input(null, "signup:kind:personal"), cfg);
+    const done = await handleSignup(t.db, input("en dólares"), cfg);
+    expect(String((done.outbound[0] as { body: string }).body)).toContain("150 mensajes");
+    const tenantId = done.created?.tenantId as string;
+    const [b] = await withTenant(t.db, tenantId, (tx) =>
+      tx.select().from(schema.tenant).where(eq(schema.tenant.id, tenantId)),
+    );
+    expect(b?.extraMessages).toBe(50);
+    expect((await referralsOf(a.id)).map((r) => r.via)).toEqual(["chat"]);
+  });
+
+  it("C-1: registro rápido con código → RW6i en cursiva debajo de la privacidad (con y sin nombre); sin «150»; sin código, no", async () => {
+    const a = await inviter();
+    for (const profileName of ["Ana", null]) {
+      const e164 = `58416999${String(3000 + ++n)}`;
+      const cfg = { dashboardUrl: "https://x.test", fastNumbers: [e164] };
+      const first = await handleSignup(
+        t.db,
+        {
+          e164,
+          waUserId: null,
+          profileName,
+          text: `Hola Rocco, me invitó ${a.code}`,
+          replyId: null,
+        },
+        cfg,
+      );
+      const body = String((first.outbound[0] as { body: string }).body);
+      expect(
+        body.endsWith(
+          `_Al seguir aceptas la política de privacidad: https://x.test/privacidad_\n_${INVITEE_NOTICE}_`,
+        ),
+      ).toBe(true);
+      expect(body).not.toContain("150");
+      const other = `58416999${String(3000 + ++n)}`;
+      const plain = await handleSignup(
+        t.db,
+        { e164: other, waUserId: null, profileName, text: "hola rocco", replyId: null },
+        { dashboardUrl: "https://x.test", fastNumbers: [other] },
+      );
+      expect(String((plain.outbound[0] as { body: string }).body)).not.toContain(INVITEE_NOTICE);
+    }
+  });
+
+  it("«empezar de nuevo» no pierde el código: registro rápido y el de siempre terminan con +50", async () => {
+    for (const fast of [true, false]) {
+      const a = await inviter();
+      const e164 = `58416999${String(4000 + ++n)}`;
+      const cfg = { dashboardUrl: "https://x.test", fastNumbers: fast ? [e164] : [] };
+      const input = (text: string | null, replyId: string | null = null) => ({
+        e164,
+        waUserId: null,
+        profileName: "Ana",
+        text,
+        replyId,
+      });
+      await handleSignup(t.db, input(`Hola Rocco, me invitó ${a.code}`), cfg);
+      await handleSignup(t.db, input("empezar de nuevo"), cfg);
+      const [row] = await t.db.select().from(schema.signup).where(eq(schema.signup.e164, e164));
+      expect(row?.data).toMatchObject({ ref: a.code });
+      await handleSignup(t.db, input("Ana"), cfg);
+      await handleSignup(t.db, input(null, "signup:kind:personal"), cfg);
+      let done = await handleSignup(t.db, input(null, "signup:cur:USD"), cfg);
+      if (!fast) {
+        await handleSignup(t.db, input(null, "signup:cat:ok"), cfg);
+        done = await handleSignup(t.db, input(null, "signup:bud:skip"), cfg);
+      }
+      expect(done.step).toBe("done");
+      const tenantId = done.created?.tenantId as string;
+      const [b] = await withTenant(t.db, tenantId, (tx) =>
+        tx.select().from(schema.tenant).where(eq(schema.tenant.id, tenantId)),
+      );
+      expect(b?.extraMessages).toBe(50);
+      expect((await referralsOf(a.id)).map((r) => r.via)).toEqual(["chat"]);
+    }
   });
 
   it("primer mensaje sin código, o con un código que no existe: el registro de siempre", async () => {
