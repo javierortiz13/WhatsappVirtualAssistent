@@ -20,7 +20,7 @@ import { errorText, type Logger, maskPhone, silentLogger } from "../log";
 import { tenantBlocked } from "../reminders/deliver";
 import { es, type Outbound } from "../render/index";
 import { MetaApiError, type MetaClient } from "../whatsapp/client";
-import { caracasDayStart, type GateDeny, takeUnsolicitedSlot } from "./gate";
+import { caracasDayStart, failedSendSet, type GateDeny, takeUnsolicitedSlot } from "./gate";
 import { lifecycleDueToday } from "./lifecycle";
 import { sendOutbound } from "./process";
 import { serviceWindow } from "./window";
@@ -328,11 +328,19 @@ export async function runHabitNudges(
         takeNudge(tx, tenantId, now, flags.noSpend, run, nudgeByDefault(flags), early),
       );
       if (!p) continue;
-      const status = (s: "ok" | "failed" | "unknown", waMessageId: string | null = null) =>
+      const status = (
+        s: "ok" | "failed" | "unknown",
+        waMessageId: string | null = null,
+        err: unknown = null,
+      ) =>
         withTenant(db, tenantId, (tx) =>
           tx
             .update(schema.message)
-            .set({ status: s, ...(waMessageId ? { waMessageId } : {}) })
+            .set(
+              s === "failed"
+                ? failedSendSet(err)
+                : { status: s, ...(waMessageId ? { waMessageId } : {}) },
+            )
             .where(eq(schema.message.id, p.messageId)),
         );
       try {
@@ -343,7 +351,7 @@ export async function runHabitNudges(
       } catch (err) {
         run.failed += 1;
         // Meta respondió: no salió (N-4). Sin respuesta (red): no se sabe, no se repite.
-        await status(err instanceof MetaApiError ? "failed" : "unknown");
+        await status(err instanceof MetaApiError ? "failed" : "unknown", null, err);
         log.warn(
           {
             to: maskPhone(p.e164),

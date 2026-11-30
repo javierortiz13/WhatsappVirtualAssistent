@@ -61,8 +61,16 @@ describe("runHabitNudges (US-207, US-208)", () => {
   let phoneId = "";
   const sent: Record<string, unknown>[] = [];
   let failNext = false;
+  let failAuthNext = false;
   const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    if (failAuthNext) {
+      failAuthNext = false;
+      return new Response(
+        JSON.stringify({ error: { code: 190, message: "Error validating access token" } }),
+        { status: 401, headers: { "content-type": "application/json" } },
+      );
+    }
     if (failNext) {
       failNext = false;
       return new Response(
@@ -149,6 +157,7 @@ describe("runHabitNudges (US-207, US-208)", () => {
   beforeEach(async () => {
     sent.length = 0;
     failNext = false;
+    failAuthNext = false;
     await withTenant(t.db, tenantId, async (tx) => {
       await tx.delete(schema.movement);
       await tx.delete(schema.noSpendDay);
@@ -552,6 +561,31 @@ describe("runHabitNudges (US-207, US-208)", () => {
     expect((await runHabitNudges(t.db, meta, { now: tomorrow })).sent).toBe(1);
     // Sin registros hoy (DC-7): la línea de «todavía no» y la pregunta, sin «¿Hubo algo…?».
     expect(bodyOf(sent[0])).toBe(`Hoy todavía no has anotado nada.\n\n${ASK}`);
+  });
+
+  it("30/11: un fallo por la clave de Meta (401/190) no cuenta para failed_recent", async () => {
+    await saveHabitSettings(t.db, { dailyClose: true }, "test", now);
+    await t.db.update(schema.phoneNumber).set({ nudgeOptInAt: null });
+    await wrote(3);
+    failAuthNext = true;
+    expect((await runHabitNudges(t.db, meta, { now })).failed).toBe(1);
+    const [failed] = await withTenant(t.db, tenantId, (tx) =>
+      tx.select().from(schema.message).where(eq(schema.message.status, "failed")),
+    );
+    expect(JSON.stringify(failed?.toolCalls)).toContain("send_auth_failed");
+    // Al día siguiente sale, sin esperar 7 días: el problema fue la clave, no el número.
+    const tomorrow = new Date(now.getTime() + DAY);
+    await withTenant(t.db, tenantId, (tx) =>
+      tx.insert(schema.message).values({
+        tenantId,
+        phoneId,
+        direction: "in",
+        kind: "text",
+        body: "x",
+        createdAt: new Date(tomorrow.getTime() - 2 * HOUR),
+      }),
+    );
+    expect((await runHabitNudges(t.db, meta, { now: tomorrow })).sent).toBe(1);
   });
 
   it("DC-7: en un negocio, la línea dice «se ha anotado»", async () => {

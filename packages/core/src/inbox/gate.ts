@@ -1,5 +1,6 @@
 import { and, eq, gt, gte, schema, sql, type Tx } from "@caja/db";
 import { businessDateOf } from "../domain/dates";
+import { MetaApiError } from "../whatsapp/client";
 import { prefState } from "./prefs";
 import { serviceWindow } from "./window";
 
@@ -87,6 +88,30 @@ async function marksToday(
 }
 
 /** ¿Un envío a este teléfono falló en los últimos 7 días? (§5 item 7: bloqueo o reporte posible.) */
+/**
+ * Un envío que falló porque Meta rechazó NUESTRA clave (401 o código 190, 30/11) no dice nada del
+ * número: no cuenta para `failed_recent`. Se marca en `tool_calls` con esta etiqueta (sin migración).
+ */
+export const SEND_AUTH_FAILED = "send_auth_failed";
+
+export function isMetaAuthError(err: unknown): boolean {
+  return err instanceof MetaApiError && (err.status === 401 || err.code === 190);
+}
+
+/** El `set` de un envío fallido: `failed`, y la marca si fue por la clave. */
+export function failedSendSet(err: unknown) {
+  return {
+    status: "failed",
+    ...(isMetaAuthError(err)
+      ? {
+          toolCalls: sql`coalesce(${schema.message.toolCalls}, '[]'::jsonb) || ${JSON.stringify([
+            { name: SEND_AUTH_FAILED },
+          ])}::jsonb`,
+        }
+      : {}),
+  };
+}
+
 async function failedRecently(tx: Tx, phoneId: string, now: Date): Promise<boolean> {
   const since = new Date(now.getTime() - 7 * 86_400_000);
   const [sent] = await tx
@@ -98,6 +123,9 @@ async function failedRecently(tx: Tx, phoneId: string, now: Date): Promise<boole
         eq(schema.message.direction, "out"),
         eq(schema.message.status, "failed"),
         gt(schema.message.createdAt, since),
+        sql`not coalesce(${schema.message.toolCalls} @> ${JSON.stringify([
+          { name: SEND_AUTH_FAILED },
+        ])}::jsonb, false)`,
       ),
     )
     .limit(1);

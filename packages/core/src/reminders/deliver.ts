@@ -14,7 +14,7 @@ import {
 import { reminderView } from "../agent/reminder-tools";
 import { planCapStatus } from "../billing/limits";
 import { trialSpend } from "../billing/trial";
-import { type GateDeny, isQuietHours, takeUnsolicitedSlot } from "../inbox/gate";
+import { failedSendSet, type GateDeny, isQuietHours, takeUnsolicitedSlot } from "../inbox/gate";
 import { lifecycleDueToday } from "../inbox/lifecycle";
 import { sendOutbound } from "../inbox/process";
 import { serviceWindow } from "../inbox/window";
@@ -288,11 +288,15 @@ export async function deliverReminders(
       for (const p of pending) {
         const ids = p.rows.map((r) => r.id);
         // La fila ya está, con su marca (S-2b): aquí solo se cierra su estado.
-        const record = (status: "ok" | "failed", waMessageId: string | null) =>
+        const record = (status: "ok" | "failed", waMessageId: string | null, err: unknown = null) =>
           withTenant(db, tenantId, (tx) =>
             tx
               .update(schema.message)
-              .set({ status, ...(waMessageId ? { waMessageId } : {}) })
+              .set(
+                status === "failed"
+                  ? failedSendSet(err)
+                  : { status, ...(waMessageId ? { waMessageId } : {}) },
+              )
               .where(eq(schema.message.id, p.messageId)),
           );
         try {
@@ -302,7 +306,7 @@ export async function deliverReminders(
           else result.b += 1;
         } catch (err) {
           result.failed += 1;
-          await record("failed", null);
+          await record("failed", null, err);
           // Vuelve a pendiente: el camino c lo muestra cuando escriba (N-4).
           await withTenant(db, tenantId, (tx) =>
             p.kind === "reminder_a"

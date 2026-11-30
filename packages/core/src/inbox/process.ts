@@ -172,6 +172,7 @@ import {
   payWithAccount,
   payWithNewAccount,
 } from "./account-ask";
+import { failedSendSet } from "./gate";
 import { saveSurveyAnswer } from "./lifecycle";
 import {
   classifyPointsAsk,
@@ -694,9 +695,10 @@ export async function processInbound(
       } catch (err) {
         if (err instanceof MetaApiError) {
           // Meta respondió: sabemos que no se entregó. Marcar failed permite reintentar sin duplicar.
+          // Por la clave (190), con su marca: no cuenta para `failed_recent` (30/11).
           await tx
             .update(schema.message)
-            .set({ status: "failed" })
+            .set(failedSendSet(err))
             .where(eq(schema.message.id, row.id));
           if (!err.retryable) {
             log.warn(
