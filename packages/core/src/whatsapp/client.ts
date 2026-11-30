@@ -58,6 +58,12 @@ export type MetaClientOptions = {
   fetchImpl?: typeof fetch;
   baseUrl?: string;
   timeoutMs?: number;
+  /**
+   * Meta rechazó la clave de acceso (401 o código 190: vencida, revocada o sin permiso). Sin clave
+   * no sale ninguna respuesta, así que el worker avisa a Sentry (30/11: venció y nadie se enteró
+   * en dos días). Solo el código: nunca la clave, el número ni el mensaje.
+   */
+  onAuthError?: (e: { status: number; code: number | null }) => void;
 };
 
 /**
@@ -78,6 +84,7 @@ export class MetaClient {
   readonly #base: string;
   readonly #fetch: typeof fetch;
   readonly #timeoutMs: number;
+  readonly #onAuthError: MetaClientOptions["onAuthError"];
 
   constructor(opts: MetaClientOptions) {
     this.#token = opts.accessToken;
@@ -86,6 +93,17 @@ export class MetaClient {
     this.#base = `${opts.baseUrl ?? "https://graph.facebook.com"}/${version}`;
     this.#fetch = opts.fetchImpl ?? fetch;
     this.#timeoutMs = opts.timeoutMs ?? 15_000;
+    this.#onAuthError = opts.onAuthError;
+  }
+
+  /** 401 o código 190: la clave no sirve. El aviso nunca rompe el envío ni cambia el error. */
+  #authCheck(status: number, code: number | null): void {
+    if (status !== 401 && code !== 190) return;
+    try {
+      this.#onAuthError?.({ status, code });
+    } catch {
+      // El aviso es secundario: el error de Meta sigue su camino.
+    }
   }
 
   get phoneNumberId(): string {
@@ -284,8 +302,10 @@ export class MetaClient {
       headers: { Authorization: `Bearer ${this.#token}` },
       signal: AbortSignal.timeout(this.#timeoutMs * 2),
     });
-    if (!res.ok)
+    if (!res.ok) {
+      this.#authCheck(res.status, null);
       throw new MetaApiError(`descarga de medio falló: ${res.status}`, res.status, null, null);
+    }
     const len = Number(res.headers.get("content-length") ?? "0");
     if (len > maxBytes)
       throw new LimitError(`medio de ${len} bytes supera el máximo de ${maxBytes}`);
@@ -334,6 +354,7 @@ export class MetaClient {
     }
     if (!res.ok) {
       const err = (json as { error?: { message?: string; code?: number } } | null)?.error;
+      this.#authCheck(res.status, err?.code ?? null);
       throw new MetaApiError(
         err?.message ?? `Meta respondió ${res.status}`,
         res.status,
