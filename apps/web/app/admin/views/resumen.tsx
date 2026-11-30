@@ -37,14 +37,14 @@ export function ResumenView(d: ResumenData) {
     <>
       <Head title="Resumen" sub="Lo que pasa este mes, sin las cuentas internas." />
       <Banner ok={d.banner.ok} error={d.banner.error} />
-      <div className="ad-grid ad-g4">
+      <div className="rk-grid rk-g4">
         <Kpi
           hero
           label="Ingreso mensual recurrente"
           value={d.revenue}
           sub={
             <>
-              Quedan <b className={d.marginNegative ? "ad-down" : "ad-up"}>{d.margin}</b> después de
+              Quedan <b className={d.marginNegative ? "rk-down" : "rk-up"}>{d.margin}</b> después de
               IA y Meta
               <br />
               IA {d.ai} y Meta {d.meta} este mes
@@ -65,9 +65,9 @@ export function ResumenView(d: ResumenData) {
           sub="Todos los del número, con el registro. Meta regala 1.000 de servicio al mes; después cobra cada uno."
         />
       </div>
-      <div className="ad-grid ad-g2">
+      <div className="rk-grid rk-g2">
         <Card title="Para hacer hoy" right={pending ? <Badge tone="warn">{pending}</Badge> : null}>
-          <div className="ad-inbox">
+          <div className="rk-inbox">
             <Task
               href="/admin/pagos"
               icon="$"
@@ -106,7 +106,7 @@ export function ResumenView(d: ResumenData) {
           title="Embudo"
           right={
             d.internal ? (
-              <span className="ad-note">
+              <span className="rk-note">
                 sin {d.internal} cuenta{d.internal === 1 ? "" : "s"} interna
                 {d.internal === 1 ? "" : "s"}
               </span>
@@ -130,19 +130,19 @@ export function ResumenView(d: ResumenData) {
       <Card
         title="Clientes que necesitan atención"
         right={
-          <a className="ad-note" href="/admin/clientes">
+          <a className="rk-note" href="/admin/clientes">
             Ver todos →
           </a>
         }
       >
         {d.attention.length ? (
-          <div className="ad-list flat">
+          <div className="rk-list flat">
             {d.attention.map((t) => (
               <ClientRow key={t.id} t={t} />
             ))}
           </div>
         ) : (
-          <p className="ad-empty">Todos al día.</p>
+          <p className="rk-empty">Todos al día.</p>
         )}
       </Card>
     </>
@@ -163,15 +163,15 @@ function Task({
   sub: string;
 }) {
   return (
-    <a className="ad-task" href={href}>
-      <span className="ad-task-ic" style={{ background: bg }} aria-hidden="true">
+    <a className="rk-task" href={href}>
+      <span className="rk-task-ic" style={{ background: bg }} aria-hidden="true">
         {icon}
       </span>
-      <span className="ad-task-tx">
-        <span className="ad-task-t">{title}</span>
-        <span className="ad-task-s">{sub}</span>
+      <span className="rk-task-tx">
+        <span className="rk-task-t">{title}</span>
+        <span className="rk-task-s">{sub}</span>
       </span>
-      <span className="ad-task-go" aria-hidden="true">
+      <span className="rk-task-go" aria-hidden="true">
         ›
       </span>
     </a>

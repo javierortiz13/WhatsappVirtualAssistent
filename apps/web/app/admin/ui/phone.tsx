@@ -11,10 +11,10 @@ export function MaskedPhone({ e164 }: { e164: string }) {
   const [shown, setShown] = useState(false);
   return (
     <span>
-      <span className="ad-phone">{shown ? formatE164(e164) : maskE164(e164)}</span>{" "}
+      <span className="rk-phone">{shown ? formatE164(e164) : maskE164(e164)}</span>{" "}
       <button
         type="button"
-        className="ad-link"
+        className="rk-link"
         aria-pressed={shown}
         onClick={() => setShown((v) => !v)}
       >

@@ -29,7 +29,7 @@ export function CobroView(d: CobroData) {
       <Head title="Cobro y tasas" sub="Montos para pago móvil al día de hoy." />
       <Banner ok={d.banner.ok} error={d.banner.error} />
       {d.rates ? (
-        <div className="ad-grid ad-g4">
+        <div className="rk-grid rk-g4">
           <Kpi
             label="Dólar BCV"
             value={ves(d.rates.usd)}
@@ -48,15 +48,15 @@ export function CobroView(d: CobroData) {
           />
         </div>
       ) : (
-        <p className="ad-note">Todavía no hay tasas BCV guardadas.</p>
+        <p className="rk-note">Todavía no hay tasas BCV guardadas.</p>
       )}
       <Card title="Precio por plan (1 mes)">
-        <div className="ad-items">
+        <div className="rk-items">
           {PLANS.map((p) => {
             const q = d.prices.find((x) => x.id === p.id);
             return (
-              <div className="ad-item" key={p.id}>
-                <div className="ad-item-top">
+              <div className="rk-item" key={p.id}>
+                <div className="rk-item-top">
                   <Badge tone={planClass(p.id)}>{p.name}</Badge>
                 </div>
                 <Facts
@@ -77,10 +77,10 @@ export function CobroView(d: CobroData) {
           <Badge tone={d.launch.beta ? "warn" : "ok"}>{d.launch.beta ? "BETA" : "LIVE"}</Badge>
         }
       >
-        <form action={saveLaunchAction} className="ad-grid">
+        <form action={saveLaunchAction} className="rk-grid">
           <input type="hidden" name="survey_day" value={d.launch.surveyDay} />
           <input type="hidden" name="value_day" value={d.launch.valueDay} />
-          <div className="ad-btns">
+          <div className="rk-btns">
             <ConfirmButton
               label={
                 <span style={{ display: "grid" }}>
@@ -88,13 +88,13 @@ export function CobroView(d: CobroData) {
                   <small style={{ fontWeight: 400, fontSize: 14 }}>Sin precios en la prueba</small>
                 </span>
               }
-              className={`ad-btn${mode === "beta" ? " pri" : ""}`}
+              className={`rk-btn${mode === "beta" ? " pri" : ""}`}
               disabled={mode === "beta"}
               name="mode"
               value="beta"
               title="¿Pasar a Beta?"
               body={
-                <p className="ad-note">
+                <p className="rk-note">
                   Durante la prueba gratis Rocco no da precios: solo cuántos días y mensajes quedan.
                   Aplica desde el próximo mensaje.
                 </p>
@@ -108,13 +108,13 @@ export function CobroView(d: CobroData) {
                   <small style={{ fontWeight: 400, fontSize: 14 }}>Con precios siempre</small>
                 </span>
               }
-              className={`ad-btn${mode === "live" ? " pri" : ""}`}
+              className={`rk-btn${mode === "live" ? " pri" : ""}`}
               disabled={mode === "live"}
               name="mode"
               value="live"
               title="¿Pasar a Live?"
               body={
-                <p className="ad-note">
+                <p className="rk-note">
                   Rocco y la web muestran los precios siempre. Aplica desde el próximo mensaje.
                 </p>
               }
@@ -122,17 +122,17 @@ export function CobroView(d: CobroData) {
             />
           </div>
         </form>
-        <p className="ad-note">
+        <p className="rk-note">
           {d.launch.beta
             ? "Durante la prueba gratis Rocco no da precios: solo cuántos días y mensajes quedan. Al terminar la prueba muestra los precios y cómo pagar. La web dice «31 días o 100 mensajes gratis»."
             : "Rocco y la web muestran los precios siempre."}
         </p>
       </Card>
       <Card title="Ciclo de la prueba">
-        <form action={saveLaunchAction} className="ad-grid">
+        <form action={saveLaunchAction} className="rk-grid">
           <input type="hidden" name="mode" value={mode} />
-          <div className="ad-form">
-            <label className="ad-field">
+          <div className="rk-form">
+            <label className="rk-field">
               Encuesta de precio, día
               <input
                 name="survey_day"
@@ -142,7 +142,7 @@ export function CobroView(d: CobroData) {
                 defaultValue={d.launch.surveyDay}
               />
             </label>
-            <label className="ad-field">
+            <label className="rk-field">
               Resumen y «¿seguimos?», día
               <input
                 name="value_day"
@@ -153,8 +153,8 @@ export function CobroView(d: CobroData) {
               />
             </label>
           </div>
-          <div className="ad-btns">
-            <button className="ad-btn" type="submit">
+          <div className="rk-btns">
+            <button className="rk-btn" type="submit">
               Guardar días
             </button>
           </div>

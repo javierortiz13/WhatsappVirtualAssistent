@@ -44,8 +44,8 @@ export function ClientesView(d: ClientesData) {
     <>
       <Head title="Clientes" sub={`${d.total} negocios y cuentas personales`} />
       <Banner ok={d.banner.ok} error={d.banner.error} />
-      <div className="ad-filters">
-        <form className="ad-search" method="get" action="/admin/clientes">
+      <div className="rk-filters">
+        <form className="rk-search" method="get" action="/admin/clientes">
           <span aria-hidden="true" style={{ color: "var(--muted)" }}>
             ⌕
           </span>
@@ -63,11 +63,11 @@ export function ClientesView(d: ClientesData) {
           {f.ultimo !== "todos" ? <input type="hidden" name="ultimo" value={f.ultimo} /> : null}
           {f.orden !== "vence" ? <input type="hidden" name="orden" value={f.orden} /> : null}
           {f.internas ? <input type="hidden" name="internas" value="1" /> : null}
-          <button className="ad-btn" type="submit">
+          <button className="rk-btn" type="submit">
             Buscar
           </button>
         </form>
-        <nav className="ad-seg" aria-label="Plan">
+        <nav className="rk-seg" aria-label="Plan">
           {PLAN_OPTS.map(([v, label]) => (
             <a
               key={v}
@@ -78,11 +78,11 @@ export function ClientesView(d: ClientesData) {
             </a>
           ))}
         </nav>
-        <nav className="ad-chips" aria-label="Estado (puedes elegir varios)">
+        <nav className="rk-chips" aria-label="Estado (puedes elegir varios)">
           {STATE_FILTERS.map((s) => (
             <a
               key={s}
-              className="ad-chip"
+              className="rk-chip"
               href={filtersHref(f, { estados: toggle(s) })}
               aria-current={f.estados.includes(s) ? "true" : undefined}
             >
@@ -90,24 +90,24 @@ export function ClientesView(d: ClientesData) {
             </a>
           ))}
         </nav>
-        <nav className="ad-chips" aria-label="Último mensaje">
+        <nav className="rk-chips" aria-label="Último mensaje">
           {LAST_OPTS.map(([v, label, dot]) => (
             <a
               key={v}
-              className="ad-chip"
+              className="rk-chip"
               href={filtersHref(f, { ultimo: v })}
               aria-current={f.ultimo === v ? "true" : undefined}
             >
-              {dot ? <span className={`ad-dot ${dot}`} aria-hidden="true" /> : null}
+              {dot ? <span className={`rk-dot ${dot}`} aria-hidden="true" /> : null}
               {label}
             </a>
           ))}
         </nav>
-        <nav className="ad-chips" aria-label="Orden">
+        <nav className="rk-chips" aria-label="Orden">
           {SORTS.map((s) => (
             <a
               key={s}
-              className="ad-chip"
+              className="rk-chip"
               href={filtersHref(f, { orden: s })}
               aria-current={f.orden === s ? "true" : undefined}
             >
@@ -115,9 +115,9 @@ export function ClientesView(d: ClientesData) {
             </a>
           ))}
         </nav>
-        <nav className="ad-chips" aria-label="Cuentas internas">
+        <nav className="rk-chips" aria-label="Cuentas internas">
           <a
-            className="ad-chip"
+            className="rk-chip"
             href={filtersHref(f, { internas: !f.internas })}
             aria-current={f.internas ? "true" : undefined}
           >
@@ -125,14 +125,14 @@ export function ClientesView(d: ClientesData) {
           </a>
         </nav>
       </div>
-      <p className="ad-note" aria-live="polite">
+      <p className="rk-note" aria-live="polite">
         {d.list.length} {d.list.length === 1 ? "resultado" : "resultados"}
       </p>
-      <div className="ad-list">
+      <div className="rk-list">
         {d.list.length ? (
           d.list.map((t) => <ClientRow key={t.id} t={t} />)
         ) : (
-          <div className="ad-empty">
+          <div className="rk-empty">
             Ningún cliente con esos filtros.{" "}
             {any ? (
               <a href={filtersHref(f, { q: "", plan: "todos", estados: [], ultimo: "todos" })}>

@@ -89,14 +89,14 @@ export function FlagGroup({
         {flags.map((f) => {
           const descId = `${f.field}-d`;
           return (
-            <div className="ad-sw-row" key={f.field}>
-              <span className="ad-sw-t" id={`${f.field}-t`}>
+            <div className="rk-sw-row" key={f.field}>
+              <span className="rk-sw-t" id={`${f.field}-t`}>
                 {f.title}
               </span>
               <button
                 type="button"
                 role="switch"
-                className="ad-switch"
+                className="rk-switch"
                 aria-checked={f.on}
                 aria-labelledby={`${f.field}-t`}
                 aria-describedby={descId}
@@ -106,21 +106,21 @@ export function FlagGroup({
                 <span className="track" />
                 <span className="knob" />
               </button>
-              <span className="ad-sw-d" id={descId}>
+              <span className="rk-sw-d" id={descId}>
                 {f.desc}
               </span>
               {f.approval || f.lock || f.fixed ? (
-                <span className="ad-sw-req">
+                <span className="rk-sw-req">
                   {f.approval ? (
-                    <span className={`ad-b ${f.approval.approved ? "ok" : "warn"}`}>
+                    <span className={`rk-b ${f.approval.approved ? "ok" : "warn"}`}>
                       {f.approval.code} ·{" "}
                       {f.approval.approved
                         ? "aprobado"
                         : `pendiente${f.approval.target ? ` (${f.approval.target})` : ""}`}
                     </span>
                   ) : null}
-                  {f.lock ? <span className="ad-lock">🔒 {f.lock}</span> : null}
-                  {f.fixed ? <span className="ad-b">no se apaga</span> : null}
+                  {f.lock ? <span className="rk-lock">🔒 {f.lock}</span> : null}
+                  {f.fixed ? <span className="rk-b">no se apaga</span> : null}
                 </span>
               ) : null}
             </div>
@@ -129,7 +129,7 @@ export function FlagGroup({
       </div>
       <dialog
         ref={dialog}
-        className="ad-sheet"
+        className="rk-sheet"
         aria-labelledby={titleId}
         open={open ? true : undefined}
       >
@@ -141,10 +141,10 @@ export function FlagGroup({
             {turningOn ? (
               <>
                 {pending.needs.length || pending.approval ? (
-                  <ul className="ad-checks">
+                  <ul className="rk-checks">
                     {pending.needs.map((n) => (
                       <li key={n}>
-                        <span className="ad-ck y" aria-hidden="true">
+                        <span className="rk-ck y" aria-hidden="true">
                           ✓
                         </span>
                         <span>{n} encendido</span>
@@ -153,7 +153,7 @@ export function FlagGroup({
                     {pending.approval ? (
                       <li>
                         <span
-                          className={`ad-ck ${pending.approval.approved ? "y" : "n"}`}
+                          className={`rk-ck ${pending.approval.approved ? "y" : "n"}`}
                           aria-hidden="true"
                         >
                           {pending.approval.approved ? "✓" : "✕"}
@@ -169,7 +169,7 @@ export function FlagGroup({
                   </ul>
                 ) : null}
                 {pending.approval?.approved ? (
-                  <label className="ad-field" htmlFor={codeId}>
+                  <label className="rk-field" htmlFor={codeId}>
                     Escribe el código de la aprobación ({pending.approval.code})
                     <input
                       id={codeId}
@@ -182,24 +182,24 @@ export function FlagGroup({
                   </label>
                 ) : null}
                 {pending.approval && !pending.approval.approved ? (
-                  <p className="ad-note ad-warn">
+                  <p className="rk-note rk-warn">
                     No se puede encender mientras la aprobación esté pendiente.
                   </p>
                 ) : null}
-                <p className="ad-note">Aplica para todos los clientes desde el próximo mensaje.</p>
+                <p className="rk-note">Aplica para todos los clientes desde el próximo mensaje.</p>
               </>
             ) : (
-              <p className="ad-note">
+              <p className="rk-note">
                 Rocco deja de usarlo desde el próximo mensaje.
                 {pending.cascade.length
                   ? ` También se apaga: ${pending.cascade.map((c) => c.title).join(", ")}.`
                   : ""}
               </p>
             )}
-            <div className="ad-btns">
+            <div className="rk-btns">
               <button
                 type="button"
-                className="ad-btn"
+                className="rk-btn"
                 // biome-ignore lint/a11y/noAutofocus: el foco empieza en «Cancelar», lo seguro.
                 autoFocus
                 onClick={() => dialog.current?.close()}
@@ -208,7 +208,7 @@ export function FlagGroup({
               </button>
               <button
                 type="button"
-                className={`ad-btn ${turningOn ? "pri" : "dan"}`}
+                className={`rk-btn ${turningOn ? "pri" : "dan"}`}
                 disabled={blocked}
                 onClick={confirm}
               >
