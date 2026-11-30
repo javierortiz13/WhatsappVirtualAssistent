@@ -114,17 +114,17 @@ function Meter({
 }) {
   const pct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
   return (
-    <div className="ad-meter">
-      <div className="ad-meter-top">
+    <div className="rk-meter">
+      <div className="rk-meter-top">
         <span>{label}</span>
         <span className="num">
           {used} de {cap}
         </span>
       </div>
-      <span className="ad-bar" aria-hidden="true">
+      <span className="rk-bar" aria-hidden="true">
         <i className={used > cap ? "late" : pct >= 80 ? "warn" : ""} style={{ width: `${pct}%` }} />
       </span>
-      <span className="ad-note">{note}</span>
+      <span className="rk-note">{note}</span>
     </div>
   );
 }
@@ -143,18 +143,18 @@ export function NegocioView(x: NegocioData) {
     id ? (es.PRICE_BUCKETS.find((b) => b.id === id)?.title ?? id) : "sin respuesta";
   return (
     <>
-      <a className="ad-back" href="/admin/clientes">
+      <a className="rk-back" href="/admin/clientes">
         ← Clientes
       </a>
       <Banner ok={x.banner.ok} error={x.banner.error} />
-      <section className="ad-card">
+      <section className="rk-card">
         <div style={{ display: "flex", gap: 12, alignItems: "center", minWidth: 0 }}>
-          <span className="ad-av" style={{ width: 48, height: 48 }} aria-hidden="true">
+          <span className="rk-av" style={{ width: 48, height: 48 }} aria-hidden="true">
             {initials(t.name)}
           </span>
           <h1 style={{ fontSize: 22, margin: 0, overflowWrap: "anywhere" }}>{t.name}</h1>
         </div>
-        <span className="ad-badges">
+        <span className="rk-badges">
           <Badge tone={planClass(t.plan)}>{d.plan.name}</Badge>
           {t.deletedAt ? (
             <Badge tone="late">papelera</Badge>
@@ -163,7 +163,7 @@ export function NegocioView(x: NegocioData) {
           )}
           {x.health ? (
             <Badge tone={HEALTH[x.health].cls}>
-              <span className={`ad-dot ${HEALTH[x.health].cls}`} aria-hidden="true" />
+              <span className={`rk-dot ${HEALTH[x.health].cls}`} aria-hidden="true" />
               {HEALTH[x.health].label}
             </Badge>
           ) : null}
@@ -182,11 +182,11 @@ export function NegocioView(x: NegocioData) {
           ]}
         />
       </section>
-      <nav className="ad-dtabs" aria-label="Secciones del negocio">
+      <nav className="rk-dtabs" aria-label="Secciones del negocio">
         {TABS.map((k) => (
           <a
             key={k}
-            className="ad-dtab"
+            className="rk-dtab"
             href={`/admin/negocios/${t.id}?tab=${k}`}
             aria-current={tab === k ? "page" : undefined}
           >
@@ -196,7 +196,7 @@ export function NegocioView(x: NegocioData) {
       </nav>
 
       {tab === "resumen" ? (
-        <div className="ad-grid ad-g2">
+        <div className="rk-grid rk-g2">
           <Card title="Uso del mes">
             {t.status === "trial" ? (
               <Meter
@@ -223,7 +223,7 @@ export function NegocioView(x: NegocioData) {
                       ["Prueba gratis, desde el alta", null],
                       [
                         `Gasto total (tope ${usd(d.trial.budgetUsd)}${t.trialBudgetUsd === null ? ", red de seguridad" : ", propio"})`,
-                        <span key="v" className={d.trial.reached ? "ad-down" : ""}>
+                        <span key="v" className={d.trial.reached ? "rk-down" : ""}>
                           {usd(d.trial.spentUsd)}
                         </span>,
                       ],
@@ -264,24 +264,24 @@ export function NegocioView(x: NegocioData) {
                 ],
               ]}
             />
-            <div className="ad-btns">
+            <div className="rk-btns">
               <form action={setFounderAction}>
                 <input type="hidden" name="tenant_id" value={t.id} />
                 <input type="hidden" name="founder" value={t.founderUntil ? "off" : "on"} />
-                <button className="ad-btn" type="submit">
+                <button className="rk-btn" type="submit">
                   {t.founderUntil ? "Quitar fundador" : "Dar fundador (7 meses)"}
                 </button>
               </form>
               <form action={giftRechargeAction}>
                 <input type="hidden" name="tenant_id" value={t.id} />
-                <button className="ad-btn" type="submit">
+                <button className="rk-btn" type="submit">
                   Regalar +{RECHARGE.messages} mensajes
                 </button>
               </form>
             </div>
-            <form action={saveCrmAction} className="ad-grid">
+            <form action={saveCrmAction} className="rk-grid">
               <input type="hidden" name="tenant_id" value={t.id} />
-              <label className="ad-field">
+              <label className="rk-field">
                 Etiquetas, separadas por coma («interna» la saca del embudo y los ingresos)
                 <input
                   name="tags"
@@ -289,12 +289,12 @@ export function NegocioView(x: NegocioData) {
                   placeholder="amigo, piloto"
                 />
               </label>
-              <label className="ad-field">
+              <label className="rk-field">
                 Notas internas
                 <textarea name="notes" rows={4} defaultValue={t.crmNotes ?? ""} />
               </label>
-              <div className="ad-btns">
-                <button className="ad-btn pri" type="submit">
+              <div className="rk-btns">
+                <button className="rk-btn pri" type="submit">
                   Guardar notas
                 </button>
               </div>
@@ -306,10 +306,10 @@ export function NegocioView(x: NegocioData) {
       {tab === "pagos" ? (
         <>
           <Card title="Registrar pago">
-            <form action={recordPaymentAction} className="ad-grid">
+            <form action={recordPaymentAction} className="rk-grid">
               <input type="hidden" name="tenant_id" value={t.id} />
-              <div className="ad-form">
-                <label className="ad-field">
+              <div className="rk-form">
+                <label className="rk-field">
                   Plan
                   <select name="plan" defaultValue={t.plan}>
                     {PLANS.map((p) => (
@@ -319,7 +319,7 @@ export function NegocioView(x: NegocioData) {
                     ))}
                   </select>
                 </label>
-                <label className="ad-field">
+                <label className="rk-field">
                   Método
                   <select name="method" defaultValue="pago_movil">
                     <option value="pago_movil">Pago móvil (Bs)</option>
@@ -327,19 +327,19 @@ export function NegocioView(x: NegocioData) {
                     <option value="binance">Binance (USDT)</option>
                   </select>
                 </label>
-                <label className="ad-field">
+                <label className="rk-field">
                   Meses
                   <input name="months" type="number" min={1} max={12} defaultValue={1} />
                 </label>
-                <label className="ad-field">
+                <label className="rk-field">
                   Monto recibido
                   <input className="num" name="amount" inputMode="decimal" required />
                 </label>
-                <label className="ad-field">
+                <label className="rk-field">
                   Referencia
                   <input name="reference" maxLength={80} />
                 </label>
-                <label className="ad-field">
+                <label className="rk-field">
                   Notas
                   <input name="notes" maxLength={300} />
                 </label>
@@ -355,17 +355,17 @@ export function NegocioView(x: NegocioData) {
                   ["Binance", `${x.suggested.binance} USDT`],
                 ]}
               />
-              <label className="ad-check">
+              <label className="rk-check">
                 <input type="checkbox" name="approve" defaultChecked /> Ya lo verifiqué: aprobar y
                 activar
               </label>
-              <div className="ad-btns">
+              <div className="rk-btns">
                 <ConfirmButton
                   label="Guardar pago"
-                  className="ad-btn pri"
+                  className="rk-btn pri"
                   title={`¿Guardar el pago de ${t.name}?`}
                   body={
-                    <p className="ad-note">
+                    <p className="rk-note">
                       Si marcaste «Ya lo verifiqué», se aprueba y el plan queda activo con la nueva
                       fecha. Si no, queda por verificar.
                     </p>
@@ -376,12 +376,12 @@ export function NegocioView(x: NegocioData) {
             </form>
           </Card>
           <Card title="Pagos">
-            {d.payments.length === 0 ? <p className="ad-empty">Sin pagos todavía.</p> : null}
-            <div className="ad-items">
+            {d.payments.length === 0 ? <p className="rk-empty">Sin pagos todavía.</p> : null}
+            <div className="rk-items">
               {d.payments.map((p) => (
-                <div className="ad-item" key={p.id}>
-                  <div className="ad-item-top">
-                    <span className="ad-item-title num">{amountOf(p)}</span>
+                <div className="rk-item" key={p.id}>
+                  <div className="rk-item-top">
+                    <span className="rk-item-title num">{amountOf(p)}</span>
                     <Badge tone={PAY_STATUS[p.status]?.cls}>
                       {PAY_STATUS[p.status]?.label ?? p.status}
                     </Badge>
@@ -407,7 +407,7 @@ export function NegocioView(x: NegocioData) {
                     ]}
                   />
                   {p.status === "pending" ? (
-                    <div className="ad-btns">
+                    <div className="rk-btns">
                       <form action={rejectPaymentAction}>
                         <input type="hidden" name="tenant_id" value={t.id} />
                         <input type="hidden" name="payment_id" value={p.id} />
@@ -423,10 +423,10 @@ export function NegocioView(x: NegocioData) {
                         <input type="hidden" name="payment_id" value={p.id} />
                         <ConfirmButton
                           label="Aprobar"
-                          className="ad-btn pri"
+                          className="rk-btn pri"
                           title={`¿Aprobar el pago de ${amountOf(p)}?`}
                           body={
-                            <p className="ad-note">Verifícalo en tu banco o billetera antes.</p>
+                            <p className="rk-note">Verifícalo en tu banco o billetera antes.</p>
                           }
                           ok="Aprobar"
                         />
@@ -434,10 +434,10 @@ export function NegocioView(x: NegocioData) {
                     </div>
                   ) : null}
                   {p.status === "approved" && p.kind === "plan" ? (
-                    <form action={reversePaymentAction} className="ad-grid">
+                    <form action={reversePaymentAction} className="rk-grid">
                       <input type="hidden" name="tenant_id" value={t.id} />
                       <input type="hidden" name="payment_id" value={p.id} />
-                      <label className="ad-field">
+                      <label className="rk-field">
                         Motivo de la devolución
                         <select name="reason">
                           <option value="devuelto">Devuelto</option>
@@ -445,12 +445,12 @@ export function NegocioView(x: NegocioData) {
                           <option value="error">Error al aprobar</option>
                         </select>
                       </label>
-                      <div className="ad-btns">
+                      <div className="rk-btns">
                         <ConfirmButton
                           label="Marcar como devuelto"
                           title={`¿Marcar como devuelto el pago de ${amountOf(p)}?`}
                           body={
-                            <p className="ad-note">
+                            <p className="rk-note">
                               La vigencia no cambia: ajústala a mano si hace falta. Si vino por una
                               invitación, deja de contar.
                             </p>
@@ -470,11 +470,11 @@ export function NegocioView(x: NegocioData) {
 
       {tab === "numeros" ? (
         <Card title="Números">
-          <div className="ad-items">
+          <div className="rk-items">
             {d.phones.map((p) => (
-              <div className="ad-item" key={p.id}>
-                <div className="ad-item-top">
-                  <span className="ad-item-title">
+              <div className="rk-item" key={p.id}>
+                <div className="rk-item-top">
+                  <span className="rk-item-title">
                     {p.displayName ?? (p.role === "owner" ? "Dueño" : "Empleado")}
                   </span>
                   <Badge tone={p.status === "active" ? "ok" : "warn"}>
@@ -490,7 +490,7 @@ export function NegocioView(x: NegocioData) {
               </div>
             ))}
           </div>
-          <p className="ad-note">
+          <p className="rk-note">
             {d.phones.filter((p) => p.status === "active").length} de {d.plan.numbers} números del
             plan.
           </p>
@@ -526,24 +526,24 @@ export function NegocioView(x: NegocioData) {
                 ]}
               />
               {d.referralCode ? (
-                <form action={setReferralCodeAction} className="ad-btns">
+                <form action={setReferralCodeAction} className="rk-btns">
                   <input type="hidden" name="tenant_id" value={t.id} />
                   <input
                     type="hidden"
                     name="op"
                     value={d.referralCode.disabledAt ? "enable" : "disable"}
                   />
-                  <button className="ad-btn" type="submit">
+                  <button className="rk-btn" type="submit">
                     {d.referralCode.disabledAt ? "Reactivar código" : "Pausar código"}
                   </button>
                 </form>
               ) : null}
               {d.points.total > 0 ? (
-                <form action={removePointsAction} className="ad-grid">
+                <form action={removePointsAction} className="rk-grid">
                   <input type="hidden" name="tenant_id" value={t.id} />
                   <input type="hidden" name="action_id" value={x.actionId} />
-                  <div className="ad-form">
-                    <label className="ad-field">
+                  <div className="rk-form">
+                    <label className="rk-field">
                       Puntos a quitar
                       <input
                         className="num"
@@ -554,7 +554,7 @@ export function NegocioView(x: NegocioData) {
                         defaultValue={1}
                       />
                     </label>
-                    <label className="ad-field">
+                    <label className="rk-field">
                       Motivo
                       <select name="reason">
                         {REMOVE_REASONS.map((r) => (
@@ -565,12 +565,12 @@ export function NegocioView(x: NegocioData) {
                       </select>
                     </label>
                   </div>
-                  <div className="ad-btns">
+                  <div className="rk-btns">
                     <ConfirmButton
                       label="Quitar puntos"
                       title={`¿Quitar puntos a ${t.name}?`}
                       body={
-                        <p className="ad-note">Lo verá en su próxima respuesta, con el motivo.</p>
+                        <p className="rk-note">Lo verá en su próxima respuesta, con el motivo.</p>
                       }
                       ok="Quitar puntos"
                       danger
@@ -580,7 +580,7 @@ export function NegocioView(x: NegocioData) {
               ) : null}
             </>
           ) : (
-            <p className="ad-empty">Sin puntos todavía (Puntos apagado o sin migración 0035).</p>
+            <p className="rk-empty">Sin puntos todavía (Puntos apagado o sin migración 0035).</p>
           )}
         </Card>
       ) : null}
@@ -588,10 +588,10 @@ export function NegocioView(x: NegocioData) {
       {tab === "acciones" ? (
         <>
           <Card title="Acciones sin pago">
-            <form action={changeTenantAction} className="ad-grid">
+            <form action={changeTenantAction} className="rk-grid">
               <input type="hidden" name="tenant_id" value={t.id} />
               <input type="hidden" name="op" value="plan" />
-              <label className="ad-field">
+              <label className="rk-field">
                 Plan
                 <select name="plan" defaultValue={t.plan}>
                   {PLANS.map((p) => (
@@ -601,12 +601,12 @@ export function NegocioView(x: NegocioData) {
                   ))}
                 </select>
               </label>
-              <div className="ad-btns">
+              <div className="rk-btns">
                 <ConfirmButton
                   label="Cambiar plan"
                   title={`¿Cambiar el plan de ${t.name}?`}
                   body={
-                    <p className="ad-note">
+                    <p className="rk-note">
                       Sin pago: cambia el plan desde ya, con la misma fecha.
                     </p>
                   }
@@ -614,29 +614,29 @@ export function NegocioView(x: NegocioData) {
                 />
               </div>
             </form>
-            <form action={changeTenantAction} className="ad-grid">
+            <form action={changeTenantAction} className="rk-grid">
               <input type="hidden" name="tenant_id" value={t.id} />
               <input type="hidden" name="op" value="extend" />
-              <label className="ad-field">
+              <label className="rk-field">
                 Días a extender
                 <input name="days" type="number" min={1} max={366} defaultValue={7} />
               </label>
-              <div className="ad-btns">
+              <div className="rk-btns">
                 <ConfirmButton
                   label="Extender días"
                   title={`¿Extender la fecha de ${t.name}?`}
                   body={
-                    <p className="ad-note">Sin pago: suma esos días a su prueba o a su plan.</p>
+                    <p className="rk-note">Sin pago: suma esos días a su prueba o a su plan.</p>
                   }
                   ok="Extender"
                 />
               </div>
             </form>
             {t.status === "trial" ? (
-              <form action={changeTenantAction} className="ad-grid">
+              <form action={changeTenantAction} className="rk-grid">
                 <input type="hidden" name="tenant_id" value={t.id} />
                 <input type="hidden" name="op" value="trial_budget" />
-                <label className="ad-field">
+                <label className="rk-field">
                   Tope de gasto de la prueba (USD)
                   <input
                     className="num"
@@ -646,14 +646,14 @@ export function NegocioView(x: NegocioData) {
                     placeholder={`${TRIAL_BUDGET_USD} (por defecto)`}
                   />
                 </label>
-                <div className="ad-btns">
-                  <button className="ad-btn" type="submit">
+                <div className="rk-btns">
+                  <button className="rk-btn" type="submit">
                     Guardar tope de prueba
                   </button>
                 </div>
               </form>
             ) : null}
-            <form action={changeTenantAction} className="ad-btns">
+            <form action={changeTenantAction} className="rk-btns">
               <input type="hidden" name="tenant_id" value={t.id} />
               <input
                 type="hidden"
@@ -661,16 +661,16 @@ export function NegocioView(x: NegocioData) {
                 value={t.status === "suspended" ? "reactivate" : "suspend"}
               />
               {t.status === "suspended" ? (
-                <button className="ad-btn pri" type="submit">
+                <button className="rk-btn pri" type="submit">
                   Reactivar
                 </button>
               ) : (
                 <ConfirmButton
                   label="Suspender ahora"
-                  className="ad-btn dan"
+                  className="rk-btn dan"
                   title={`¿Suspender ahora a ${t.name}?`}
                   body={
-                    <p className="ad-note">Rocco deja de responderle hasta que lo reactives.</p>
+                    <p className="rk-note">Rocco deja de responderle hasta que lo reactives.</p>
                   }
                   ok="Suspender"
                   danger
@@ -682,7 +682,7 @@ export function NegocioView(x: NegocioData) {
           <Card title="Eliminar negocio">
             {t.deletedAt ? (
               <>
-                <p className="ad-note">
+                <p className="rk-note">
                   En la papelera desde {day(t.deletedAt)}
                   {t.deletionReason === "unpaid"
                     ? " (90 días con el plan vencido)"
@@ -691,33 +691,33 @@ export function NegocioView(x: NegocioData) {
                       : ""}
                   . Se borra para siempre el {t.purgeAfter ? day(t.purgeAfter) : "próximo barrido"}.
                 </p>
-                <form action={restoreTenantAction} className="ad-btns">
+                <form action={restoreTenantAction} className="rk-btns">
                   <input type="hidden" name="tenant_id" value={t.id} />
-                  <button className="ad-btn pri" type="submit">
+                  <button className="rk-btn pri" type="submit">
                     Recuperar
                   </button>
                 </form>
               </>
             ) : (
-              <p className="ad-note">
+              <p className="rk-note">
                 La papelera lo guarda 15 días (el dueño puede recuperarlo); «Borrar ya» lo elimina
                 para siempre al instante: movimientos, cuentas, fotos, mensajes, números, pagos y
                 acceso al panel.
               </p>
             )}
-            <form action={eraseTenantAction} className="ad-grid">
+            <form action={eraseTenantAction} className="rk-grid">
               <input type="hidden" name="tenant_id" value={t.id} />
-              <label className="ad-field">
+              <label className="rk-field">
                 Escribe «{t.name}» para confirmar
                 <input name="confirm" autoComplete="off" required />
               </label>
-              <div className="ad-btns">
+              <div className="rk-btns">
                 {t.deletedAt ? null : (
-                  <button className="ad-btn" type="submit" name="mode" value="trash">
+                  <button className="rk-btn" type="submit" name="mode" value="trash">
                     A la papelera
                   </button>
                 )}
-                <button className="ad-btn dan" type="submit" name="mode" value="now">
+                <button className="rk-btn dan" type="submit" name="mode" value="now">
                   Borrar ya
                 </button>
               </div>
@@ -729,9 +729,9 @@ export function NegocioView(x: NegocioData) {
       {tab === "historial" ? (
         <Card title="Historial">
           {d.history.length === 0 ? (
-            <p className="ad-empty">Sin cambios todavía.</p>
+            <p className="rk-empty">Sin cambios todavía.</p>
           ) : (
-            <ul className="ad-tline">
+            <ul className="rk-tline">
               {d.history.map((h) => (
                 <li key={h.id}>
                   <span>

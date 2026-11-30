@@ -43,7 +43,7 @@ export function PuntosView(d: PuntosData) {
       />
       <Banner ok={d.banner.ok} error={d.banner.error} />
       {d.alert ? (
-        <div className="ad-alert red">
+        <div className="rk-alert red">
           <span aria-hidden="true">!</span>
           <span style={{ display: "grid", gap: 8 }}>
             <span>
@@ -51,7 +51,7 @@ export function PuntosView(d: PuntosData) {
               o márcalo como visto.
             </span>
             <form action={dismissRewardsAlertAction}>
-              <button className="ad-btn" type="submit">
+              <button className="rk-btn" type="submit">
                 Visto
               </button>
             </form>
@@ -59,7 +59,7 @@ export function PuntosView(d: PuntosData) {
         </div>
       ) : null}
       {allOff ? (
-        <div className="ad-alert">
+        <div className="rk-alert">
           <span aria-hidden="true">⏸</span>
           <span>
             <b>Apagado.</b> Puntos y Premios ya tienen su aprobación (A-0039-T1): se encienden en{" "}
@@ -69,7 +69,7 @@ export function PuntosView(d: PuntosData) {
         </div>
       ) : null}
       {s ? (
-        <div className="ad-grid ad-g4">
+        <div className="rk-grid rk-g4">
           <Kpi label="Puntos dados (mes)" value={s.pointsMonth} sub={`${s.points14} en 14 días`} />
           <Kpi
             label="Costo de regalos (mes)"
@@ -88,10 +88,10 @@ export function PuntosView(d: PuntosData) {
           />
         </div>
       ) : (
-        <p className="ad-note">Sin datos todavía (¿falta la migración 0035?).</p>
+        <p className="rk-note">Sin datos todavía (¿falta la migración 0035?).</p>
       )}
       {s ? (
-        <div className="ad-grid ad-g2">
+        <div className="rk-grid rk-g2">
           <Card title="Niveles ahora">
             {s.byLevel ? (
               <Bars
@@ -102,7 +102,7 @@ export function PuntosView(d: PuntosData) {
                 }))}
               />
             ) : (
-              <p className="ad-note">
+              <p className="rk-note">
                 {s.owners} dueños. Con menos de 5 en algún nivel se muestra solo el total.
               </p>
             )}
@@ -190,16 +190,16 @@ export function PuntosView(d: PuntosData) {
         right={<Badge tone={d.review.length ? "warn" : undefined}>{d.review.length}</Badge>}
       >
         {d.review.length === 0 ? (
-          <p className="ad-empty">
+          <p className="rk-empty">
             Nada por revisar. Cuando alguien invite y su invitado pague, aparece aquí; se aprueba a
             los 7 días del pago.
           </p>
         ) : (
-          <div className="ad-items">
+          <div className="rk-items">
             {d.review.map((g) => (
-              <div className="ad-item" key={g.grantId}>
-                <div className="ad-item-top">
-                  <a className="ad-item-title" href={`/admin/negocios/${g.tenantId}?tab=puntos`}>
+              <div className="rk-item" key={g.grantId}>
+                <div className="rk-item-top">
+                  <a className="rk-item-title" href={`/admin/negocios/${g.tenantId}?tab=puntos`}>
                     {g.tenantName}
                   </a>
                   <Badge tone="warn">hace {g.days} días</Badge>
@@ -221,7 +221,7 @@ export function PuntosView(d: PuntosData) {
                       .map(([k]) => ["Señal", `⚠ ${FLAG_LABEL[k] ?? k}`] as [string, string]),
                   ]}
                 />
-                <div className="ad-btns">
+                <div className="rk-btns">
                   <form action={reviewRefMonthAction}>
                     <input type="hidden" name="tenant_id" value={g.tenantId} />
                     <input type="hidden" name="grant_id" value={g.grantId} />
@@ -230,7 +230,7 @@ export function PuntosView(d: PuntosData) {
                       label="Rechazar"
                       title={`¿Rechazar el mes de regalo de ${g.tenantName}?`}
                       body={
-                        <p className="ad-note">Quien invitó lo verá en su próxima respuesta.</p>
+                        <p className="rk-note">Quien invitó lo verá en su próxima respuesta.</p>
                       }
                       ok="Sí, rechazar"
                       danger
@@ -242,10 +242,10 @@ export function PuntosView(d: PuntosData) {
                     <input type="hidden" name="op" value="approve" />
                     <ConfirmButton
                       label={g.canApprove ? "Aprobar" : "Aprobar (a los 7 días)"}
-                      className="ad-btn pri"
+                      className="rk-btn pri"
                       disabled={!g.canApprove}
                       title={`¿Aprobar el mes de regalo de ${g.tenantName}?`}
-                      body={<p className="ad-note">Se le suma un mes gratis de su plan.</p>}
+                      body={<p className="rk-note">Se le suma un mes gratis de su plan.</p>}
                       ok="Aprobar"
                     />
                   </form>
@@ -256,12 +256,12 @@ export function PuntosView(d: PuntosData) {
         )}
       </Card>
       <Card title="Tope de regalos del mes">
-        <form action={saveRewardsAction} className="ad-grid">
+        <form action={saveRewardsAction} className="rk-grid">
           <input type="hidden" name="from" value="puntos" />
           <input type="hidden" name="xp" value={d.flags.xp ? "on" : ""} />
           <input type="hidden" name="rewards" value={d.flags.rewards ? "on" : ""} />
           <input type="hidden" name="referrals" value={d.flags.referrals ? "on" : ""} />
-          <label className="ad-field">
+          <label className="rk-field">
             US$, de 0 a 200
             <input
               className="num"
@@ -271,17 +271,17 @@ export function PuntosView(d: PuntosData) {
               aria-describedby="tope-ayuda"
             />
           </label>
-          <p className="ad-note" id="tope-ayuda">
+          <p className="rk-note" id="tope-ayuda">
             En 0, los regalos nuevos quedan guardados (pausa). Bajarlo es un recorte: se avisa 30
             días antes, salvo una pausa corta por abuso o falla.
           </p>
-          <div className="ad-btns">
+          <div className="rk-btns">
             <ConfirmButton
               label="Guardar tope"
-              className="ad-btn pri"
+              className="rk-btn pri"
               title="¿Cambiar el tope de regalos del mes?"
               body={
-                <p className="ad-note">
+                <p className="rk-note">
                   Hoy es {$(d.settings.monthlyCeilingUsd)}. Bajarlo es un recorte: avísalo 30 días
                   antes.
                 </p>

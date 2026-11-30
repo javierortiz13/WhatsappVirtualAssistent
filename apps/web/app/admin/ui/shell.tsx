@@ -61,7 +61,7 @@ export function AdminShell({
           <span aria-hidden="true">{n.icon}</span>
           {n.label}
           {c ? (
-            <span className="ad-count" role="status" aria-label={`${c} pendientes`}>
+            <span className="rk-count" role="status" aria-label={`${c} pendientes`}>
               {c}
             </span>
           ) : null}
@@ -69,37 +69,37 @@ export function AdminShell({
       );
     });
   return (
-    <div className="ad-app">
-      <nav className="ad-side" aria-label="Secciones del administrador">
-        <div className="ad-brand">
-          <span className="ad-brand-dot" aria-hidden="true">
+    <div className="rk-app">
+      <nav className="rk-side" aria-label="Secciones del administrador">
+        <div className="rk-brand">
+          <span className="rk-brand-dot" aria-hidden="true">
             🐾
           </span>
           Rocco · Admin
         </div>
-        {link("ad-side-link")}
-        <div className="ad-side-foot">
+        {link("rk-side-link")}
+        <div className="rk-side-foot">
           <a href="/inicio">← Ir a mi panel</a>
         </div>
       </nav>
-      <div className="ad-col">
-        <header className="ad-top">
-          <div className="ad-top-row">
-            <div className="ad-brand">
-              <span className="ad-brand-dot" aria-hidden="true">
+      <div className="rk-col">
+        <header className="rk-top">
+          <div className="rk-top-row">
+            <div className="rk-brand">
+              <span className="rk-brand-dot" aria-hidden="true">
                 🐾
               </span>
               <span>{title}</span>
             </div>
-            <a className="ad-note" href="/inicio">
+            <a className="rk-note" href="/inicio">
               Mi panel
             </a>
           </div>
-          <nav className="ad-tabs" aria-label="Secciones del administrador" ref={tabsRef}>
-            {link("ad-tab")}
+          <nav className="rk-tabs" aria-label="Secciones del administrador" ref={tabsRef}>
+            {link("rk-tab")}
           </nav>
         </header>
-        <main className="ad-main">{children}</main>
+        <main className="rk-main">{children}</main>
       </div>
     </div>
   );

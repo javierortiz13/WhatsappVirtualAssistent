@@ -12,10 +12,10 @@ export function Head({
   right?: ReactNode | undefined;
 }) {
   return (
-    <div className="ad-head">
+    <div className="rk-head">
       <div>
         <h1>{title}</h1>
-        {sub ? <p className="ad-sub">{sub}</p> : null}
+        {sub ? <p className="rk-sub">{sub}</p> : null}
       </div>
       {right}
     </div>
@@ -36,10 +36,10 @@ export function Kpi({
   tone?: "warn" | "down" | "up" | undefined;
 }) {
   return (
-    <div className={`ad-kpi${hero ? " hero" : ""}`}>
-      <span className="ad-kpi-lab">{label}</span>
-      <span className={`ad-kpi-val num${tone ? ` ad-${tone}` : ""}`}>{value}</span>
-      {sub ? <span className="ad-kpi-sub">{sub}</span> : null}
+    <div className={`rk-kpi${hero ? " hero" : ""}`}>
+      <span className="rk-kpi-lab">{label}</span>
+      <span className={`rk-kpi-val num${tone ? ` rk-${tone}` : ""}`}>{value}</span>
+      {sub ? <span className="rk-kpi-sub">{sub}</span> : null}
     </div>
   );
 }
@@ -47,11 +47,11 @@ export function Kpi({
 /** Etiqueta a la izquierda, valor a la derecha. `null` en el valor = encabezado de grupo. */
 export function Facts({ rows }: { rows: [ReactNode, ReactNode][] }) {
   return (
-    <dl className="ad-kv">
+    <dl className="rk-kv">
       {rows.map(([k, v], i) =>
         v === null ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: lista fija.
-          <dt className="ad-kv-group" key={i}>
+          <dt className="rk-kv-group" key={i}>
             {k}
           </dt>
         ) : (
@@ -78,10 +78,10 @@ export function Card({
   id?: string;
 }) {
   return (
-    <section className="ad-card" id={id}>
+    <section className="rk-card" id={id}>
       {title || right ? (
-        <div className="ad-card-head">
-          {title ? <h2 className="ad-h2">{title}</h2> : <span />}
+        <div className="rk-card-head">
+          {title ? <h2 className="rk-h2">{title}</h2> : <span />}
           {right}
         </div>
       ) : null}
@@ -91,7 +91,7 @@ export function Card({
 }
 
 export function Badge({ children, tone }: { children: ReactNode; tone?: string | undefined }) {
-  return <span className={`ad-b${tone ? ` ${tone}` : ""}`}>{children}</span>;
+  return <span className={`rk-b${tone ? ` ${tone}` : ""}`}>{children}</span>;
 }
 
 /** Barras: el embudo, los niveles. `note` va debajo de la barra. */
@@ -101,18 +101,18 @@ export function Bars({
   rows: { label: string; value: number; max: number; note?: ReactNode; tone?: string }[];
 }) {
   return (
-    <div className="ad-bars">
+    <div className="rk-bars">
       {rows.map((r) => (
-        <div className="ad-bar-row" key={r.label}>
-          <span className="ad-bar-l">{r.label}</span>
-          <span className="ad-bar-v">{r.value}</span>
-          <span className="ad-bar" aria-hidden="true">
+        <div className="rk-bar-row" key={r.label}>
+          <span className="rk-bar-l">{r.label}</span>
+          <span className="rk-bar-v">{r.value}</span>
+          <span className="rk-bar" aria-hidden="true">
             <i
               className={r.tone}
               style={{ width: `${r.max ? Math.min(100, (100 * r.value) / r.max) : 0}%` }}
             />
           </span>
-          {r.note ? <span className="ad-bar-n">{r.note}</span> : null}
+          {r.note ? <span className="rk-bar-n">{r.note}</span> : null}
         </div>
       ))}
     </div>
@@ -122,11 +122,11 @@ export function Bars({
 /** ✓ / ? / ✕ de una lista de requisitos. */
 export function Checks({ rows }: { rows: { state: "y" | "n" | "q"; text: ReactNode }[] }) {
   return (
-    <ul className="ad-checks">
+    <ul className="rk-checks">
       {rows.map((r, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: lista fija.
         <li key={i}>
-          <span className={`ad-ck ${r.state}`} aria-hidden="true">
+          <span className={`rk-ck ${r.state}`} aria-hidden="true">
             {r.state === "y" ? "✓" : r.state === "n" ? "✕" : "?"}
           </span>
           <span>
@@ -145,14 +145,14 @@ export function Checks({ rows }: { rows: { state: "y" | "n" | "q"; text: ReactNo
 export function Banner({ ok, error }: { ok?: string | null; error?: string | null }) {
   if (ok)
     return (
-      <div className="ad-alert ok" role="status">
+      <div className="rk-alert ok" role="status">
         <span aria-hidden="true">✓</span>
         <span>{ok}</span>
       </div>
     );
   if (error)
     return (
-      <div className="ad-alert red" role="alert">
+      <div className="rk-alert red" role="alert">
         <span aria-hidden="true">!</span>
         <span>{error}</span>
       </div>

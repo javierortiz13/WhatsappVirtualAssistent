@@ -13,7 +13,7 @@ export function ConfirmButton({
   body,
   ok = "Confirmar",
   danger = false,
-  className = "ad-btn",
+  className = "rk-btn",
   name,
   value,
   disabled = false,
@@ -50,16 +50,16 @@ export function ConfirmButton({
       <button ref={submit} type="submit" name={name} value={value} hidden tabIndex={-1} />
       <dialog
         ref={dialog}
-        className="ad-sheet"
+        className="rk-sheet"
         aria-labelledby={titleId}
         open={defaultOpen ? true : undefined}
       >
         <h3 id={titleId}>{title}</h3>
         {body}
-        <div className="ad-btns">
+        <div className="rk-btns">
           <button
             type="button"
-            className="ad-btn"
+            className="rk-btn"
             // biome-ignore lint/a11y/noAutofocus: el foco empieza en «Cancelar», lo seguro.
             autoFocus
             onClick={() => dialog.current?.close()}
@@ -68,7 +68,7 @@ export function ConfirmButton({
           </button>
           <button
             type="button"
-            className={`ad-btn ${danger ? "dan" : "pri"}`}
+            className={`rk-btn ${danger ? "dan" : "pri"}`}
             onClick={() => {
               dialog.current?.close();
               const form = submit.current?.form;

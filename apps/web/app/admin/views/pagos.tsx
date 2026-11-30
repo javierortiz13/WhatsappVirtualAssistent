@@ -51,13 +51,13 @@ export function PagosView(d: PagosData) {
         right={d.pending.length ? <Badge tone="warn">{d.pending.length}</Badge> : null}
       >
         {d.pending.length === 0 ? (
-          <p className="ad-empty">No hay pagos esperando.</p>
+          <p className="rk-empty">No hay pagos esperando.</p>
         ) : (
-          <div className="ad-items">
+          <div className="rk-items">
             {d.pending.map((p) => (
-              <div className="ad-item" key={p.id}>
-                <div className="ad-item-top">
-                  <a className="ad-item-title" href={`/admin/negocios/${p.tenantId}?tab=pagos`}>
+              <div className="rk-item" key={p.id}>
+                <div className="rk-item-top">
+                  <a className="rk-item-title" href={`/admin/negocios/${p.tenantId}?tab=pagos`}>
                     {p.tenantName}
                   </a>
                   <Badge tone="warn">por verificar</Badge>
@@ -79,7 +79,7 @@ export function PagosView(d: PagosData) {
                       : []),
                   ]}
                 />
-                <div className="ad-btns">
+                <div className="rk-btns">
                   <form action={rejectPaymentAction}>
                     <input type="hidden" name="tenant_id" value={p.tenantId} />
                     <input type="hidden" name="payment_id" value={p.id} />
@@ -88,7 +88,7 @@ export function PagosView(d: PagosData) {
                       label="Rechazar"
                       title={`¿Rechazar el pago de ${p.tenantName}?`}
                       body={
-                        <p className="ad-note">
+                        <p className="rk-note">
                           {amountOf(p)} por {METHOD_LABEL[p.method] ?? p.method}. El negocio no
                           cambia de plan ni de fecha.
                         </p>
@@ -103,10 +103,10 @@ export function PagosView(d: PagosData) {
                     <input type="hidden" name="from" value="panel" />
                     <ConfirmButton
                       label="Aprobar"
-                      className="ad-btn pri"
+                      className="rk-btn pri"
                       title={`¿Aprobar el pago de ${p.tenantName}?`}
                       body={
-                        <p className="ad-note">
+                        <p className="rk-note">
                           {amountOf(p)} por {METHOD_LABEL[p.method] ?? p.method}
                           {p.reference ? `, referencia ${p.reference}` : ""}. Verifícalo en tu banco
                           o billetera: al aprobar, {whatFor(p).toLowerCase()} queda activo.
@@ -130,13 +130,13 @@ export function PagosView(d: PagosData) {
         }
       >
         {d.approvedMonth.length === 0 ? (
-          <p className="ad-empty">Ninguno todavía este mes.</p>
+          <p className="rk-empty">Ninguno todavía este mes.</p>
         ) : (
-          <div className="ad-items">
+          <div className="rk-items">
             {d.approvedMonth.map((p) => (
-              <div className="ad-item" key={p.id}>
-                <div className="ad-item-top">
-                  <a className="ad-item-title" href={`/admin/negocios/${p.tenantId}?tab=pagos`}>
+              <div className="rk-item" key={p.id}>
+                <div className="rk-item-top">
+                  <a className="rk-item-title" href={`/admin/negocios/${p.tenantId}?tab=pagos`}>
                     {p.tenantName}
                   </a>
                   <Badge tone={p.status === "approved" ? "ok" : "late"}>

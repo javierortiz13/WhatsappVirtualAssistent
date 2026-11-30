@@ -23,7 +23,7 @@ function Cell({ n, of }: { n: number; of: number }) {
   const r = n / of;
   return (
     <span
-      className="ad-heat"
+      className="rk-heat"
       style={{ background: `rgba(63,224,176,${(0.08 + r * 0.4).toFixed(2)})` }}
     >
       {n} de {of}
@@ -44,7 +44,7 @@ export function HabitoView(d: HabitoData) {
       <Banner ok={d.banner.ok} error={d.banner.error} />
       {h ? (
         <>
-          <div className="ad-grid ad-g4">
+          <div className="rk-grid rk-g4">
             <Kpi label="Racha de 7+ días" value={h.streak7} sub={`de ${h.active} activos (7 d)`} />
             <Kpi
               label="Días con registro (28 d)"
@@ -78,14 +78,14 @@ export function HabitoView(d: HabitoData) {
           </Card>
         </>
       ) : (
-        <div className="ad-alert">
+        <div className="rk-alert">
           <span aria-hidden="true">!</span>
           <span>
             No se pudo calcular: falta aplicar la migración 0025 (días sin gastos) en la base.
           </span>
         </div>
       )}
-      <div className="ad-grid ad-g2">
+      <div className="rk-grid rk-g2">
         {d.nudges ? (
           <Card title="Aviso de las 8 pm · 7 días">
             <Facts
@@ -148,8 +148,8 @@ export function HabitoView(d: HabitoData) {
       {h ? (
         <Card title="Retención por semana de registro">
           {h.cohorts.length ? (
-            <div className="ad-scroll">
-              <table className="ad-table">
+            <div className="rk-scroll">
+              <table className="rk-table">
                 <thead>
                   <tr>
                     <th scope="col">Semana</th>
@@ -175,9 +175,9 @@ export function HabitoView(d: HabitoData) {
               </table>
             </div>
           ) : (
-            <p className="ad-empty">—</p>
+            <p className="rk-empty">—</p>
           )}
-          <p className="ad-note">
+          <p className="rk-note">
             Registró: cuenta quien anotó algo esa semana. Menos de 30 por semana: son números, no
             porcentajes.
           </p>

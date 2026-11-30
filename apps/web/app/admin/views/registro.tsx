@@ -55,7 +55,7 @@ export function RegistroView(d: RegistroData) {
     <>
       <Head title="Registro" sub="Personas que empezaron el registro y no lo terminaron." />
       <Banner ok={d.banner.ok} error={d.banner.error} />
-      <div className="ad-grid ad-g4">
+      <div className="rk-grid rk-g4">
         <Kpi label="Sin terminar" value={d.abandoned.length} sub={`${d.toContact} por contactar`} />
         <Kpi
           label="Volvieron"
@@ -69,15 +69,15 @@ export function RegistroView(d: RegistroData) {
         right={<Badge tone={d.toContact ? "warn" : undefined}>{d.abandoned.length}</Badge>}
       >
         {d.abandoned.length === 0 ? (
-          <p className="ad-empty">Nadie dejó el registro a medias.</p>
+          <p className="rk-empty">Nadie dejó el registro a medias.</p>
         ) : (
-          <div className="ad-items">
+          <div className="rk-items">
             {d.abandoned.map((a) => {
               const rescued = a.rescueVia === "window" || a.rescueVia === "template";
               return (
-                <div className="ad-item" key={a.id}>
-                  <div className="ad-item-top">
-                    <span className="ad-item-title">{a.name ?? "Sin nombre"}</span>
+                <div className="rk-item" key={a.id}>
+                  <div className="rk-item-top">
+                    <span className="rk-item-title">{a.name ?? "Sin nombre"}</span>
                     <Badge>
                       {a.kind === "business"
                         ? "negocio"
@@ -98,7 +98,7 @@ export function RegistroView(d: RegistroData) {
                   a.rescueVia === "holdout" ||
                   a.contactOffAt ||
                   a.founderContactedAt ? (
-                    <span className="ad-badges">
+                    <span className="rk-badges">
                       {a.rescueVia === "window" && a.rescueAt ? (
                         <Badge>Rocco le escribió en la ventana el {ddmm(a.rescueAt)}</Badge>
                       ) : null}
@@ -116,17 +116,17 @@ export function RegistroView(d: RegistroData) {
                       ) : null}
                     </span>
                   ) : null}
-                  <div className="ad-btns">
+                  <div className="rk-btns">
                     <form action={markFounderContactedAction}>
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="on" value={a.founderContactedAt ? "0" : "1"} />
-                      <button className="ad-btn" type="submit">
+                      <button className="rk-btn" type="submit">
                         {a.founderContactedAt ? "Deshacer" : "Le escribí yo"}
                       </button>
                     </form>
                     {rescued || a.contactOffAt ? null : (
                       <a
-                        className="ad-btn pri"
+                        className="rk-btn pri"
                         href={`https://wa.me/${a.e164}`}
                         target="_blank"
                         rel="noreferrer"
@@ -141,7 +141,7 @@ export function RegistroView(d: RegistroData) {
           </div>
         )}
       </Card>
-      <details className="ad-more">
+      <details className="rk-more">
         <summary>Más números del registro</summary>
         <div>
           <Facts
@@ -161,7 +161,7 @@ export function RegistroView(d: RegistroData) {
               ["Quedan solo número y marca", r.purgeKept],
             ]}
           />
-          <p className="ad-note">Menos de 30: son números, no porcentajes.</p>
+          <p className="rk-note">Menos de 30: son números, no porcentajes.</p>
         </div>
       </details>
       <Lote l={d.lote} />
@@ -187,7 +187,7 @@ function Lote({ l }: { l: LoteState }) {
     >
       {s?.status === "scheduled" ? (
         <>
-          <p className="ad-note">
+          <p className="rk-note">
             Programado para el <b>{l.scheduledWhen}</b>.
           </p>
           <Facts
@@ -197,13 +197,13 @@ function Lote({ l }: { l: LoteState }) {
               ["Ritmo", "uno cada 90 s"],
             ]}
           />
-          <p className="ad-note">Sale solo. Apagar «Plantilla (lote)» en Interruptores lo frena.</p>
-          <form action={cancelBatchAction} className="ad-btns">
+          <p className="rk-note">Sale solo. Apagar «Plantilla (lote)» en Interruptores lo frena.</p>
+          <form action={cancelBatchAction} className="rk-btns">
             <ConfirmButton
               label="Cancelar lote"
               title="¿Cancelar el lote programado?"
               body={
-                <p className="ad-note">
+                <p className="rk-note">
                   «Plantilla (lote)» se apaga. Lo puedes programar de nuevo.
                 </p>
               }
@@ -213,7 +213,7 @@ function Lote({ l }: { l: LoteState }) {
           </form>
         </>
       ) : s?.status === "running" ? (
-        <p className="ad-note">
+        <p className="rk-note">
           El lote está corriendo ahora. Para frenarlo, apaga «Plantilla (lote)» en Interruptores.
         </p>
       ) : l.ran ? (
@@ -231,18 +231,18 @@ function Lote({ l }: { l: LoteState }) {
               ]}
             />
           ) : (
-            <p className="ad-note">
+            <p className="rk-note">
               {s?.reason === "se cortó"
                 ? "El lote se cortó a mitad (el worker se reinició)."
                 : "El lote ya corrió."}
             </p>
           )}
-          <p className="ad-note">No hay segunda corrida.</p>
+          <p className="rk-note">No hay segunda corrida.</p>
         </>
       ) : (
         <>
           {s?.status === "missed" || s?.status === "refused" ? (
-            <div className="ad-alert">
+            <div className="rk-alert">
               <span aria-hidden="true">!</span>
               <span>
                 El lote programado no salió ({s.reason ?? "sin motivo"}). Puedes programarlo de
@@ -251,16 +251,16 @@ function Lote({ l }: { l: LoteState }) {
             </div>
           ) : null}
           {l.plan ? (
-            <p className="ad-note" style={{ fontSize: 17 }}>
+            <p className="rk-note" style={{ fontSize: 17 }}>
               Saldría a <b className="num">{l.plan.toSend}</b>{" "}
               {l.plan.toSend === 1 ? "persona" : "personas"} ·{" "}
               <b className="num">${l.plan.costUsd.toFixed(2)}</b>
             </p>
           ) : (
-            <p className="ad-note">No se pudo calcular quiénes saldrían.</p>
+            <p className="rk-note">No se pudo calcular quiénes saldrían.</p>
           )}
           {l.plan ? (
-            <p className="ad-note">
+            <p className="rk-note">
               De {l.plan.eligible} que podrían recibirla. Se manda una sola vez.
             </p>
           ) : null}
@@ -289,14 +289,14 @@ function Lote({ l }: { l: LoteState }) {
               { state: "q", text: "Ese día no hay ninguna otra campaña con plantilla" },
             ]}
           />
-          <form action={scheduleBatchAction} className="ad-btns">
+          <form action={scheduleBatchAction} className="rk-btns">
             <ConfirmButton
               label={`Programar para el ${l.nextWhen}`}
-              className="ad-btn pri"
+              className="rk-btn pri"
               disabled={!l.plan || l.plan.toSend === 0}
               title={`¿Programar el lote para el ${l.nextWhen}?`}
               body={
-                <p className="ad-note">
+                <p className="rk-note">
                   Saldrá solo a {l.plan?.toSend ?? 0}{" "}
                   {l.plan?.toSend === 1 ? "persona" : "personas"}, uno cada 90 s, y «Plantilla
                   (lote)» se enciende. Es la única corrida: no hay segunda.

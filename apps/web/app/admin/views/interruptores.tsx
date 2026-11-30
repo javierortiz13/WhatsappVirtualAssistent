@@ -63,12 +63,12 @@ export function InterruptoresView(d: InterruptoresData) {
       <Card title="Registro">
         <FlagGroup action={saveSignupRescueAction} flags={d.rescue} open={o("rescue")} />
       </Card>
-      <p className="ad-note">
+      <p className="rk-note">
         Enciéndelos solo con su aprobación. Si algo sale mal, apágalo aquí el mismo día.
       </p>
       {d.history.length ? (
         <Card title="Últimos cambios">
-          <ul className="ad-tline">
+          <ul className="rk-tline">
             {d.history.flatMap((h) =>
               Object.entries(h.changed).map(([flag, change]) => (
                 <li key={`${h.at}-${flag}`}>

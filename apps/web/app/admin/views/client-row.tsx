@@ -18,13 +18,13 @@ export function ClientRow({ t }: { t: TenantRow }) {
   const late =
     t.state.kind === "grace" || t.state.kind === "expired" || t.state.kind === "suspended";
   return (
-    <a className="ad-cl" href={`/admin/negocios/${t.id}`}>
-      <span className="ad-av" aria-hidden="true">
+    <a className="rk-cl" href={`/admin/negocios/${t.id}`}>
+      <span className="rk-av" aria-hidden="true">
         {initials(t.name)}
       </span>
-      <span className="ad-cl-body">
-        <span className="ad-cl-name">{t.name}</span>
-        <span className="ad-badges">
+      <span className="rk-cl-body">
+        <span className="rk-cl-name">{t.name}</span>
+        <span className="rk-badges">
           <Badge tone={planClass(t.plan)}>{planName(t.plan)}</Badge>
           {t.purgeAfter ? (
             <Badge tone="late">papelera</Badge>
@@ -32,7 +32,7 @@ export function ClientRow({ t }: { t: TenantRow }) {
             <Badge tone={STATE[t.state.kind].cls}>{STATE[t.state.kind].label}</Badge>
           )}
           <Badge tone={HEALTH[t.health].cls}>
-            <span className={`ad-dot ${HEALTH[t.health].cls}`} aria-hidden="true" />
+            <span className={`rk-dot ${HEALTH[t.health].cls}`} aria-hidden="true" />
             {HEALTH[t.health].label}
           </Badge>
           {t.founderUntil ? <Badge tone="ok">fundador</Badge> : null}
@@ -44,19 +44,19 @@ export function ClientRow({ t }: { t: TenantRow }) {
           rows={[
             [
               "Vence",
-              <span key="v" className={late ? "ad-down" : ""}>
+              <span key="v" className={late ? "rk-down" : ""}>
                 {dueText(t.state)}
               </span>,
             ],
             [
               "Registros del mes",
-              <span key="v" className={t.usage.inbound > t.cap ? "ad-down" : ""}>
+              <span key="v" className={t.usage.inbound > t.cap ? "rk-down" : ""}>
                 {t.usage.inbound} de {t.cap}
               </span>,
             ],
             [
               "Margen del mes",
-              <span key="v" className={t.marginUsd.isNegative() ? "ad-down" : ""}>
+              <span key="v" className={t.marginUsd.isNegative() ? "rk-down" : ""}>
                 {usd(t.marginUsd)}
               </span>,
             ],
@@ -66,7 +66,7 @@ export function ClientRow({ t }: { t: TenantRow }) {
               ? ([
                   [
                     "Pagos por verificar",
-                    <span key="v" className="ad-warn">
+                    <span key="v" className="rk-warn">
                       {t.pendingPayments}
                     </span>,
                   ],
