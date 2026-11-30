@@ -165,4 +165,54 @@ describe("MetaClient", () => {
     }));
     await expect(client(f429).sendText("1", "x")).rejects.toMatchObject({ retryable: true });
   });
+
+  it("clave vencida (401 / 190): avisa con el código y el error sigue igual; otros errores no avisan", async () => {
+    const seen: { status: number; code: number | null }[] = [];
+    const withHook = (
+      f: typeof fetch,
+      hook = (e: { status: number; code: number | null }) => void seen.push(e),
+    ) =>
+      new MetaClient({
+        accessToken: "TOKEN",
+        phoneNumberId: "PNID",
+        fetchImpl: f,
+        onAuthError: hook,
+      });
+    const { fetch: f190 } = fakeFetch(() => ({
+      status: 401,
+      body: { error: { message: "Error validating access token: Session has expired", code: 190 } },
+    }));
+    const err = await withHook(f190)
+      .sendText("1", "x")
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: "MetaApiError", status: 401, code: 190, retryable: false });
+    expect(seen).toEqual([{ status: 401, code: 190 }]);
+    // Un 400 normal (131047) no avisa.
+    const { fetch: f400 } = fakeFetch(() => ({
+      status: 400,
+      body: { error: { message: "bad", code: 131047 } },
+    }));
+    await withHook(f400)
+      .sendText("1", "x")
+      .catch(() => null);
+    expect(seen).toHaveLength(1);
+    // La descarga de un medio con la clave vencida también avisa.
+    const { fetch: fMedia } = fakeFetch(() => ({ status: 401, body: "" }));
+    await withHook(fMedia)
+      .downloadMedia("https://media.test/x", 1000)
+      .catch(() => null);
+    expect(seen).toEqual([
+      { status: 401, code: 190 },
+      { status: 401, code: null },
+    ]);
+    // Si el aviso falla, el envío sigue con su error de Meta.
+    const broken = await withHook(f190, () => {
+      throw new Error("sentry caído");
+    })
+      .sendText("1", "x")
+      .catch((e: unknown) => e);
+    expect(broken).toMatchObject({ name: "MetaApiError", code: 190 });
+    // Ningún dato del mensaje ni la clave en el aviso.
+    expect(JSON.stringify(seen)).not.toContain("TOKEN");
+  });
 });

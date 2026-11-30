@@ -40,6 +40,21 @@ async function main() {
       throw new Error("rol de la base inseguro: el worker no arranca");
   }
 
+  // Clave de Meta vencida o revocada (30/11): Rocco no puede responder a nadie. Aviso `fatal` con la
+  // etiqueta de la alerta de Sentry que ya existe (`alert: inbound_failed`), uno cada 10 minutos
+  // como mucho por proceso. Solo el código de Meta.
+  let lastMetaAuthAlert = 0;
+  const metaAuthAlert = (e: { status: number; code: number | null }) => {
+    const now = Date.now();
+    if (now - lastMetaAuthAlert < 10 * 60_000) return;
+    lastMetaAuthAlert = now;
+    log.error({ status: e.status, code: e.code }, "Meta rechazó la clave de acceso");
+    Sentry.captureMessage(
+      `Meta rechazó la clave de acceso (${e.code ?? e.status}): Rocco no puede responder`,
+      { level: "fatal", tags: { alert: "inbound_failed", reason: "meta_auth" } },
+    );
+  };
+
   // Un cliente de Meta por número de la plataforma. Hoy uno (del entorno); ADR-001 revisado prevé N.
   const clients = new Map<string, whatsapp.MetaClient>([
     [
@@ -48,6 +63,7 @@ async function main() {
         accessToken: env.META_ACCESS_TOKEN,
         phoneNumberId: env.META_PHONE_NUMBER_ID,
         graphVersion: env.META_GRAPH_VERSION,
+        onAuthError: metaAuthAlert,
       }),
     ],
   ]);
