@@ -33,6 +33,10 @@ export type NewPayment = {
   kind?: "plan" | "recharge" | undefined;
   /** Recarga (0020): mensajes que suma al aprobarse. */
   extraMessages?: number | null | undefined;
+  /** Captura del comprobante que mandó por WhatsApp (0039). */
+  receiptAttachmentId?: string | null | undefined;
+  /** Monto del día en que pidió los datos, si lo reportó al día siguiente (0039). */
+  altAmount?: Decimal | null | undefined;
 };
 
 export async function recordPayment(
@@ -104,6 +108,8 @@ export async function reportPayment(
       notes: p.notes,
       kind: p.kind ?? "plan",
       extraMessages: p.extraMessages ?? null,
+      receiptAttachmentId: p.receiptAttachmentId ?? null,
+      altAmount: p.altAmount ? toDbAmount(p.altAmount) : null,
     })
     .returning({ id: schema.payment.id });
   if (!row) throw new Error("no se pudo registrar el pago");

@@ -27,10 +27,13 @@ import type { AgentInput, AgentRunner, UnclearReceipt } from "../agent/types";
 import {
   attachPendingRef,
   type CapStatus,
+  claimNotices,
   currentRenewIntent,
   extractReference,
+  matchRenewProof,
   maybeRenewReference,
   type PaymentDest,
+  paymentNoticeOutbound,
   planById,
   planCapStatus,
   planFromName,
@@ -43,6 +46,8 @@ import {
   rechargePayToReply,
   renewOfferReply,
   renewPayToReply,
+  renewProofConfirmReply,
+  renewProofReply,
   renewReferenceReply,
   TRIAL_MESSAGES,
   TRIAL_WARN_PCT,
@@ -551,6 +556,45 @@ export async function processInbound(
         ? [...mergeOutbound(first, second), ...route.outbound.slice(1)]
         : [...welcome, ...route.outbound];
 
+    // 04/12: el aviso de pago verificado o no verificado que quedó pendiente (la ventana estaba
+    // cerrada) va arriba de la respuesta del dueño, en el mismo mensaje (ADR-014). También con el
+    // negocio suspendido: es justo cuando más importa. Si no cabe, no se marca y espera. Solo los
+    // revisados hace más de 10 min: con la ventana abierta los manda el housekeeping (cada 5 min),
+    // como siempre.
+    if (resolved.role === "owner" && (!route.noRider || route.paymentRider)) {
+      const at = outbound.findIndex((o) => o.type !== "reaction");
+      const target = outbound[at];
+      if (target) {
+        const max = target.type === "text" ? LIMITS.textBody : LIMITS.interactiveBody;
+        const body = await tx
+          .transaction(async (sp) => {
+            const notices = await claimNotices(
+              sp,
+              resolved.tenantId,
+              started,
+              null,
+              new Date(started.getTime() - NOTICE_RIDER_AFTER_MS),
+            );
+            if (!notices.length) return null;
+            const lines = notices
+              .map((n) => paymentNoticeOutbound(n, deps.config.supportHint).body)
+              .join("\n\n");
+            const joined = `${lines}\n\n${target.body}`;
+            // No cabe: se deshace el savepoint (no quedan marcados).
+            if (joined.length > max) throw NOTICE_NO_FIT;
+            return joined;
+          })
+          .catch((err: unknown) => {
+            if (err === NOTICE_NO_FIT) return null;
+            throw err;
+          });
+        if (body) {
+          outbound[at] = { ...target, body } as Outbound;
+          route.toolCalls = [{ name: PAYMENT_NOTICE_RIDER, args: {} }, ...route.toolCalls];
+        }
+      }
+    }
+
     // Recordatorios vencidos sin entregar (camino c, US-306): arriba de la respuesta del dueño, en
     // el mismo mensaje. Si no caben, esperan al turno siguiente.
     if (resolved.role === "owner" && !route.noRider) {
@@ -941,6 +985,8 @@ type RouteResult = {
    * y sus respuestas, la cuenta suspendida o sin mensajes, la papelera.
    */
   noRider?: boolean;
+  /** 04/12: el aviso de pago pendiente va aunque `noRider` (negocio suspendido). */
+  paymentRider?: boolean;
   /** Ya es una línea de puntos (RW3-B): no lleva otra encima (una por respuesta, US-425). */
   pointsLine?: boolean;
   toolCalls: { name: string; args: unknown }[];
@@ -1266,8 +1312,23 @@ async function routeRenewOnly(
   const c = renewCtx(deps, ctx);
   if (msg.kind === "interactive") {
     const parsed = parseReplyId(msg.replyId);
-    if (parsed.kind === "renew" || parsed.kind === "renew_ref" || parsed.kind === "recharge")
+    if (
+      parsed.kind === "renew" ||
+      parsed.kind === "renew_ref" ||
+      parsed.kind === "renew_proof" ||
+      parsed.kind === "recharge"
+    )
       return routeInteractive(tx, deps, msg.replyId, ctx);
+  }
+  // 04/12: la captura del comprobante con la intención de pago abierta (negocio suspendido).
+  if (
+    (msg.kind === "image" || msg.kind === "document") &&
+    ctx.role === "owner" &&
+    (await currentRenewIntent(tx, ctx.phoneId, c.now))
+  ) {
+    const image = msg.kind === "image" ? msg : documentAsImage(msg);
+    const r = image ? await handleImage(tx, deps, ctx, image, { proofOnly: true }) : null;
+    if (r) return r;
   }
   if (msg.kind === "text") {
     const open = await currentRenewIntent(tx, ctx.phoneId, c.now);
@@ -1322,7 +1383,7 @@ async function routeMessage(
     if (tap) return tap;
   }
   if (ctx.suspended || ctx.trialCapped || ctx.monthCapped)
-    return { ...(await routeSuspended(tx, deps, msg, ctx)), noRider: true };
+    return { ...(await routeSuspended(tx, deps, msg, ctx)), noRider: true, paymentRider: true };
   switch (msg.kind) {
     case "interactive":
       return routeInteractive(tx, deps, msg.replyId, ctx);
@@ -1571,16 +1632,74 @@ async function handleDocument(
   ctx: RouteCtx,
   msg: Extract<InboundMessage, { kind: "document" }>,
 ): Promise<RouteResult> {
+  const image = documentAsImage(msg);
+  if (!image) return none([es.documentNotSupported(msg.filename)]);
+  return handleImage(tx, deps, ctx, image);
+}
+
+/** Un PDF o una foto mandada «como documento» se lee como foto; cualquier otro archivo, null. */
+function documentAsImage(
+  msg: Extract<InboundMessage, { kind: "document" }>,
+): Extract<InboundMessage, { kind: "image" }> | null {
   const mime = (msg.media.mimeType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
   const ext = extOf(msg.filename);
   const isPdf = mime === PDF_MIME || (!mime && ext === "pdf");
   const isImage = IMAGE_MIMES.has(mime) || (!mime && ["jpg", "jpeg", "png", "webp"].includes(ext));
-  if (!isPdf && !isImage) return none([es.documentNotSupported(msg.filename)]);
-  return handleImage(tx, deps, ctx, {
+  if (!isPdf && !isImage) return null;
+  return {
     ...msg,
     kind: "image",
     media: { ...msg.media, mimeType: isPdf ? PDF_MIME : msg.media.mimeType },
-  });
+  };
+}
+
+/** Marca, en el saliente, de la respuesta a la captura del comprobante del pago (04/12). */
+const RENEW_PROOF = "renew_proof";
+/** Marca del aviso de pago que fue arriba de una respuesta (04/12; no gasta cupo: es respuesta). */
+const PAYMENT_NOTICE_RIDER = "notice_payment_reply";
+const NOTICE_NO_FIT = new Error("el aviso de pago no cabe en la respuesta");
+/** Un aviso de pago va con la respuesta si el housekeeping no lo pudo mandar en este tiempo. */
+const NOTICE_RIDER_AFTER_MS = 10 * 60_000;
+
+/**
+ * La foto o el PDF al bucket, por negocio y mes, como adjunto: provisional del gasto («receipt»,
+ * se vincula al Guardar) o del pago del plan («payment», 04/12, se ve en /admin). Sin bucket o si
+ * falla, null: el gasto o el pago se registran igual.
+ */
+async function storeUpload(
+  tx: Tx,
+  deps: ProcessDeps,
+  ctx: RouteCtx,
+  msg: Extract<InboundMessage, { kind: "image" }>,
+  bytes: Uint8Array,
+  mimeType: string,
+  kind: "receipt" | "payment",
+): Promise<string | null> {
+  if (!deps.store) return null;
+  const ext =
+    mimeType === PDF_MIME
+      ? "pdf"
+      : mimeType === "image/png"
+        ? "png"
+        : mimeType === "image/webp"
+          ? "webp"
+          : "jpg";
+  const key = `${ctx.tenantId}/${ctx.today.slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
+  try {
+    await deps.store.put(key, bytes, mimeType);
+    return await createAttachment(tx, {
+      tenantId: ctx.tenantId,
+      kind,
+      storageKey: key,
+      mimeType,
+      sizeBytes: bytes.byteLength,
+      sha256: msg.media.sha256,
+    });
+  } catch (err) {
+    const log = deps.log ?? silentLogger;
+    log.warn({ err: errMsg(err) }, "foto: no se pudo guardar el respaldo");
+    return null;
+  }
 }
 
 /**
@@ -1594,7 +1713,22 @@ async function handleImage(
   deps: ProcessDeps,
   ctx: RouteCtx,
   msg: Extract<InboundMessage, { kind: "image" }>,
-): Promise<RouteResult> {
+): Promise<RouteResult>;
+/** `proofOnly` (negocio suspendido): solo el comprobante del pago abierto; si no lo es, null. */
+async function handleImage(
+  tx: Tx,
+  deps: ProcessDeps,
+  ctx: RouteCtx,
+  msg: Extract<InboundMessage, { kind: "image" }>,
+  opts: { proofOnly: true },
+): Promise<RouteResult | null>;
+async function handleImage(
+  tx: Tx,
+  deps: ProcessDeps,
+  ctx: RouteCtx,
+  msg: Extract<InboundMessage, { kind: "image" }>,
+  opts: { proofOnly?: boolean } = {},
+): Promise<RouteResult | null> {
   const log = deps.log ?? silentLogger;
   const meta = deps.metaFor(msg.phoneNumberId);
   if (!deps.vision || !meta) return none([es.mediaNotYet("image")]);
@@ -1636,7 +1770,7 @@ async function handleImage(
   }
 
   // "Dividir" en la leyenda (06/10): cuánto paga cada quien, no un gasto.
-  if (deps.bills && msg.caption && SPLIT_WORDS.test(msg.caption))
+  if (!opts.proofOnly && deps.bills && msg.caption && SPLIT_WORDS.test(msg.caption))
     try {
       return await splitFromPhoto(
         tx,
@@ -1669,6 +1803,27 @@ async function handleImage(
     },
     "factura leída",
   );
+  // 04/12: con una intención de pago abierta, la captura de su Pago Móvil (un «gasto» cuyo monto
+  // coincide ±2 %) es el reporte del pago del plan, no un gasto. Monto distinto: lo de siempre.
+  const proof =
+    ctx.role === "owner" && e.document_type === "expense" && e.total
+      ? await matchRenewProof(tx, renewCtx(deps, ctx), { total: e.total, currency: e.currency })
+      : null;
+  if (proof)
+    return {
+      ...none([
+        await renewProofReply(tx, proof, {
+          total: e.total,
+          reference: e.reference,
+          attachmentId: await storeUpload(tx, deps, ctx, msg, bytes, mimeType, "payment"),
+        }),
+      ]),
+      toolCalls: [{ name: RENEW_PROOF, args: {} }],
+      costUsd: read.costUsd,
+      tokensIn: read.usage.inputTokens,
+      tokensOut: read.usage.outputTokens,
+    };
+  if (opts.proofOnly) return null;
   const isPagoMovil = e.document_type === "pago_movil";
   // Captura de un cambio en Binance (04/10): borrador del cambio, sin foto ni agente.
   if (e.document_type === "usdt_exchange")
@@ -1681,30 +1836,7 @@ async function handleImage(
   if (!e.is_receipt && !isPagoMovil) return none([es.notAReceipt()]);
 
   // Respaldo en el bucket (provisional hasta Guardar). Sin bucket, el gasto se registra igual.
-  let attachmentId: string | null = null;
-  if (deps.store) {
-    const ext = isPdf
-      ? "pdf"
-      : mimeType === "image/png"
-        ? "png"
-        : mimeType === "image/webp"
-          ? "webp"
-          : "jpg";
-    const key = `${ctx.tenantId}/${ctx.today.slice(0, 7)}/${crypto.randomUUID()}.${ext}`;
-    try {
-      await deps.store.put(key, bytes, mimeType);
-      attachmentId = await createAttachment(tx, {
-        tenantId: ctx.tenantId,
-        kind: "receipt",
-        storageKey: key,
-        mimeType,
-        sizeBytes: bytes.byteLength,
-        sha256: msg.media.sha256,
-      });
-    } catch (err) {
-      log.warn({ err: errMsg(err) }, "foto: no se pudo guardar el respaldo");
-    }
-  }
+  const attachmentId = await storeUpload(tx, deps, ctx, msg, bytes, mimeType, "receipt");
 
   const readCost = {
     costUsd: read.costUsd,
@@ -2407,6 +2539,10 @@ async function routeInteractive(
           months: parsed.months,
         }),
       ]);
+    }
+    case "renew_proof": {
+      if (ctx.role !== "owner") return none([es.renewOwnerOnly()]);
+      return none([await renewProofConfirmReply(tx, renewCtx(deps, ctx))]);
     }
     case "renew_ref": {
       if (ctx.role !== "owner") return none([es.renewOwnerOnly()]);

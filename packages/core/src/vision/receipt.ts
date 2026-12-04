@@ -18,6 +18,12 @@ export const ReceiptExtraction = z.object({
   line_items_count: z.number(),
   confidence: z.number(),
   /**
+   * 04/12: número de referencia u operación de un comprobante de pago ya hecho (pago móvil,
+   * transferencia), tal como se ve; "" si no hay o no se lee. Con una intención de pago abierta,
+   * la captura del pago del plan se reporta con esta referencia.
+   */
+  reference: z.string().optional(),
+  /**
    * 03/10: un reporte de ventas del propio negocio es dinero que entró, no un gasto. `pago_movil`:
    * los datos de alguien a quien hay que pagar (banco, teléfono, cédula), todavía sin pagar.
    */
@@ -59,6 +65,7 @@ export const READ_RECEIPT_TOOL: LlmToolDef = {
       "vendor",
       "line_items_count",
       "confidence",
+      "reference",
       "document_type",
       "payee",
       "exchange",
@@ -96,6 +103,11 @@ export const READ_RECEIPT_TOOL: LlmToolDef = {
       confidence: {
         type: "number",
         description: "Confianza de 0 a 1 en el total y la moneda leídos.",
+      },
+      reference: {
+        type: "string",
+        description:
+          'Solo en el comprobante de un pago ya hecho (pago móvil, transferencia): el número de referencia, operación o confirmación, tal como se ve, sin espacios. "" si no hay o no se lee.',
       },
       document_type: {
         type: "string",
@@ -191,6 +203,7 @@ const EMPTY: ReceiptExtraction = {
   vendor: "",
   line_items_count: 0,
   confidence: 0,
+  reference: "",
   document_type: "unknown",
   payee: { bank: "", phone: "", id_number: "", holder: "" },
   exchange: { side: "unknown", usdt_amount: "", fiat_amount: "", price: "" },

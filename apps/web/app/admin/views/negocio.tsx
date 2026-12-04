@@ -21,7 +21,7 @@ import { Badge, Banner, Card, Facts } from "../ui/bits";
 import { ConfirmButton } from "../ui/confirm";
 import { MaskedPhone } from "../ui/phone";
 import { HEALTH, planName } from "./client-row";
-import { amountOf } from "./pagos";
+import { amountOf, amountsOf, proofFacts } from "./pagos";
 
 export type Detail = Awaited<ReturnType<typeof loadTenantDetail>>;
 export const TABS = ["resumen", "pagos", "numeros", "puntos", "acciones", "historial"] as const;
@@ -381,7 +381,7 @@ export function NegocioView(x: NegocioData) {
               {d.payments.map((p) => (
                 <div className="rk-item" key={p.id}>
                   <div className="rk-item-top">
-                    <span className="rk-item-title num">{amountOf(p)}</span>
+                    <span className="rk-item-title num">{amountsOf(p)}</span>
                     <Badge tone={PAY_STATUS[p.status]?.cls}>
                       {PAY_STATUS[p.status]?.label ?? p.status}
                     </Badge>
@@ -395,6 +395,7 @@ export function NegocioView(x: NegocioData) {
                       ],
                       ["Fecha", day(p.createdAt)],
                       ["Referencia", p.reference ?? "—"],
+                      ...proofFacts(p),
                       [
                         "Tasa",
                         p.rateKind === "bcv_eur"

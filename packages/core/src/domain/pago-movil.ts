@@ -125,3 +125,19 @@ export function pagoMovilData(p: {
 export function isUsable(d: PagoMovilData): boolean {
   return [d.phone, d.idNumber, d.bankCode ?? d.bankName].filter(Boolean).length >= 2;
 }
+
+/**
+ * Los datos de cobro de Rocco (PAYMENT_PAGO_MOVIL, 04/12): «banco | teléfono | cédula o RIF»,
+ * separados por «|», para mostrarlos uno por línea y copiarlos con el dedo. El banco va con su
+ * código si se reconoce. Sin las tres partes, null: se muestran tal cual, en una línea.
+ */
+export function splitPagoMovilDest(
+  dest: string,
+): { bank: string; phone: string; id: string } | null {
+  const parts = dest.split("|").map((p) => p.trim());
+  const [bankRaw, phone, id] = parts;
+  if (parts.length !== 3 || !bankRaw || !phone || !id) return null;
+  const b = parseBank(bankRaw);
+  const bank = b.code && BANKS[b.code] ? `${b.code} ${BANKS[b.code]}` : bankRaw;
+  return { bank, phone, id };
+}

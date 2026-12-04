@@ -9,7 +9,7 @@ export default function Privacidad() {
   return (
     <main className="legal">
       <h1>Política de privacidad</h1>
-      <p className="updated">Rocco · última actualización: 20 de noviembre de 2026</p>
+      <p className="updated">Rocco · última actualización: 4 de diciembre de 2026</p>
 
       <p>
         Rocco (antes «Asistente de Caja») es un servicio para personas y dueños de negocios pequeños
@@ -51,6 +51,11 @@ export default function Privacidad() {
           tu nivel, los regalos que recibiste o tienes pendientes, tu código para invitar y, si
           invitas a alguien o llegaste con el código de alguien, quién invitó a quién y en qué paso
           va esa persona (si se registró, si ya anotó algo y si pagó su primer mes).
+        </li>
+        {/* Cobro por Pago Móvil (agencia, 04/12). */}
+        <li>
+          <strong>Pagos:</strong> la captura del comprobante cuando pagas tu plan por WhatsApp, para
+          verificar el pago.
         </li>
         <li>
           <strong>Registro sin terminar:</strong> en qué paso te quedaste, cuándo escribiste por
@@ -136,6 +141,7 @@ export default function Privacidad() {
           transcribirse.
         </li>
         <li>Las fotos de facturas se conservan 12 meses y luego se borran.</li>
+        <li>Las capturas de pago se conservan 12 meses y luego se borran.</li>
         <li>Los movimientos de caja se conservan mientras tu cuenta esté activa.</li>
         {/* P-4 (decisión del fundador 2A, 18/11). */}
         <li>

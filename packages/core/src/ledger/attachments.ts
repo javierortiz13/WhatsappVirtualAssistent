@@ -1,13 +1,16 @@
-import { and, eq, isNull, lt, schema, sql, type Tx } from "@caja/db";
+import { and, eq, isNull, lt, ne, schema, sql, type Tx } from "@caja/db";
 import type { Logger } from "../log";
 import type { ObjectStore } from "../storage/store";
 
-/** Foto de factura guardada antes de que el gasto exista (provisional) o ya vinculada a un movimiento. */
+/**
+ * Foto de factura guardada antes de que el gasto exista (provisional) o ya vinculada a un
+ * movimiento («receipt»), o la captura del comprobante del pago del plan («payment», 04/12).
+ */
 export async function createAttachment(
   tx: Tx,
   input: {
     tenantId: string;
-    kind: "receipt";
+    kind: "receipt" | "payment";
     storageKey: string;
     mimeType: string;
     sizeBytes: number;
@@ -57,7 +60,9 @@ export async function discardAttachment(
 
 /**
  * Fotos provisionales que nunca se vincularon a un movimiento (borrador cancelado, vencido o que
- * falló) con más de `olderThanMs`: se dan de baja y se borran del bucket. Corre por tenant.
+ * falló) con más de `olderThanMs`: se dan de baja y se borran del bucket. Corre por tenant. Las
+ * capturas de pagos del plan (`payment`, 04/12) no entran: son el respaldo del pago en /admin y se
+ * borran con la retención de fotos (PHOTO_DAYS).
  */
 export async function sweepOrphanAttachments(
   tx: Tx,
@@ -76,6 +81,7 @@ export async function sweepOrphanAttachments(
         eq(schema.attachment.tenantId, tenantId),
         isNull(schema.attachment.deletedAt),
         lt(schema.attachment.createdAt, before),
+        ne(schema.attachment.kind, "payment"),
         sql`not exists (select 1 from ${schema.movement} m where m.attachment_id = ${schema.attachment.id})`,
       ),
     );
