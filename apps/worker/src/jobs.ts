@@ -1,10 +1,12 @@
 import {
+  type AdminMailer,
   type AuthAdmin,
   bcvSource,
   bumpSignupCounts,
   cleanupErased,
   deliverReminders,
   dolarApiSource,
+  type EmailOutcome,
   enforceBilling,
   errorText,
   expirePendingActions,
@@ -23,6 +25,7 @@ import {
   retentionSweep,
   runHabitNudges,
   runPaymentAlerts,
+  runPaymentDigest,
   runPointsHousekeeping,
   runScheduledSignupBatch,
   runSignupRescue,
@@ -93,12 +96,16 @@ export async function registerJobs(opts: {
    * nunca en el log) y la plantilla de utilidad para cuando su ventana de 24 h está cerrada.
    */
   adminAlert?: {
-    e164: string;
+    e164: string | null;
     template: { name: string; language: string } | null;
+    /** Correo al administrador con Resend (19/11). Sin él, solo WhatsApp. */
+    mailer: AdminMailer | null;
     dashboardUrl: string;
   } | null;
-  /** Aviso a Sentry (sin datos) cuando un pago reportado no se pudo avisar por WhatsApp. */
+  /** Aviso a Sentry (solo la cuenta) cuando un pago no se pudo avisar por ningún camino. */
   onPaymentAlertMissed?: (r: { status: string; newPayments: number }) => void;
+  /** Aviso a Sentry (solo la cuenta) cuando el correo del pago falló o llegó al tope del día. */
+  onPaymentEmailMissed?: (r: { email: "failed" | "capped"; newPayments: number }) => void;
 }) {
   const { boss, db, deps, log } = opts;
   const guarded =
@@ -407,25 +414,47 @@ export async function registerJobs(opts: {
     }),
   );
 
-  // Aviso al administrador de los pagos reportados (06/11). Sin número configurado, no hace nada.
+  // Aviso al administrador de los pagos reportados (06/11), con correo de respaldo (04/12) y el
+  // resumen de las 9:00 de los pagos con más de 12 h. Sin número ni correo, no hace nada.
   await boss.work(
     QUEUES.adminAlerts,
     { batchSize: 1, pollingIntervalSeconds: 10 },
     guarded(QUEUES.adminAlerts, async () => {
       const meta = opts.platformPhoneNumberId ? deps.metaFor(opts.platformPhoneNumberId) : null;
       if (!opts.adminAlert) return;
+      const a = opts.adminAlert;
+      const now = new Date();
+      // Solo cuentas: ni el número ni el correo del administrador, ni datos del pago.
+      const report = (
+        what: string,
+        r: { status: string; email: EmailOutcome },
+        count: number,
+      ): void => {
+        const delivered = r.status === "sent" || r.email === "sent";
+        if (delivered) log.info({ ...r, count }, `${what} al administrador`);
+        if (r.email === "failed" || r.email === "capped") {
+          log.warn({ ...r, count }, `${what} al administrador: el correo no salió`);
+          opts.onPaymentEmailMissed?.({ email: r.email, newPayments: count });
+        } else if (!delivered) {
+          log.warn({ ...r, count }, `${what} al administrador: no salió`);
+          opts.onPaymentAlertMissed?.({ status: r.status, newPayments: count });
+        }
+      };
       const r = await runPaymentAlerts(db, meta, {
-        adminE164: opts.adminAlert.e164,
-        template: opts.adminAlert.template,
-        dashboardUrl: opts.adminAlert.dashboardUrl,
-        now: new Date(),
+        adminE164: a.e164,
+        template: a.template,
+        mailer: a.mailer,
+        dashboardUrl: a.dashboardUrl,
+        now,
       });
-      // Solo cuentas: ni el número del administrador ni datos del pago.
-      if (r.status === "sent") log.info(r, "aviso de pago al administrador");
-      if (r.status === "no_window" || r.status === "failed") {
-        log.warn(r, "aviso de pago al administrador: no salió");
-        opts.onPaymentAlertMissed?.(r);
-      }
+      if ("email" in r) report("aviso de pago", r, r.newPayments);
+      const d = await runPaymentDigest(db, meta, {
+        adminE164: a.e164,
+        mailer: a.mailer,
+        dashboardUrl: a.dashboardUrl,
+        now,
+      });
+      if ("email" in d) report("resumen de pagos", d, d.stale);
     }),
   );
 
