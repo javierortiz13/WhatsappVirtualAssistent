@@ -14,7 +14,7 @@ import {
   trialSpend,
   unpaidTrashDate,
 } from "@caja/core";
-import { businessDateOf, formatShortDate } from "@caja/core/domain";
+import { businessDateOf, formatShortDate, splitPagoMovilDest } from "@caja/core/domain";
 import { desc, eq, schema, withTenant } from "@caja/db";
 import type { Metadata } from "next";
 import { dueClass, dueText, METHOD_LABEL, planClass, STATE, usd, ves } from "@/app/admin/format";
@@ -43,6 +43,21 @@ const PAY_STATUS: Record<string, { label: string; cls: string }> = {
   approved: { label: "aprobado", cls: "ok" },
   rejected: { label: "rechazado", cls: "" },
 };
+
+/** Pago móvil (04/12): banco, teléfono y cédula uno por línea, para copiarlos. */
+function payLines(m: string, d: string | undefined) {
+  const p = m === "pago_movil" && d ? splitPagoMovilDest(d) : null;
+  if (!p) return null;
+  return (
+    <>
+      {p.bank}
+      <br />
+      {p.phone}
+      <br />
+      {p.id}
+    </>
+  );
+}
 
 /** Mi plan: vigencia, uso del mes, planes, cómo pagar y reportar el pago (ADR-015). */
 export default async function MiPlan({
@@ -229,7 +244,8 @@ export default async function MiPlan({
                       : "sin tasa del día"}
                   </strong>
                   <span className="sub">
-                    {dest[m] ??
+                    {payLines(m, dest[m]) ??
+                      dest[m] ??
                       (support
                         ? `Pídenos los datos: ${support}`
                         : "Pídele los datos a Rocco por WhatsApp.")}
@@ -317,6 +333,10 @@ export default async function MiPlan({
                 {METHOD_LABEL[p.method]} · plan {planById(p.plan).name} · {p.months}{" "}
                 {p.months === 1 ? "mes" : "meses"} · {formatShortDate(businessDateOf(p.createdAt))}
               </span>
+              {/* 04/12: el motivo del rechazo, el mismo del aviso por WhatsApp. */}
+              {p.status === "rejected" && p.notes ? (
+                <span className="sub">Motivo: {p.notes}</span>
+              ) : null}
             </span>
             <span className={`badge ${PAY_STATUS[p.status]?.cls ?? ""}`}>
               {PAY_STATUS[p.status]?.label ?? p.status}

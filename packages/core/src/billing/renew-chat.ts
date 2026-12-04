@@ -3,17 +3,22 @@ import { businessDateOf } from "../domain/dates";
 import { es, type Outbound } from "../render/index";
 import { betaTrialStatus } from "./launch";
 import { planCapStatus } from "./limits";
-import { type PlanId, planById, RECHARGES, rechargeById } from "./plans";
+import { type PlanId, planById, RECHARGE, RECHARGES, rechargeById } from "./plans";
 import type { BillingMethod, Quote } from "./pricing";
 import {
+  amountMatches,
   BILLING_METHODS,
   currentRenewIntent,
   extractReference,
+  intentAmounts,
+  type OpenRenewIntent,
   type PaymentDest,
+  type PaymentNotice,
   type RenewIntent,
   rechargeQuotes,
   renewalOffer,
   reportRenewal,
+  saveRenewProof,
   startRenewal,
 } from "./renew";
 import { trialSpend } from "./trial";
@@ -131,7 +136,12 @@ export async function rechargePayToReply(
     c.now,
   );
   if (!r) return es.renewUnavailable(c.supportHint);
-  return es.rechargePayTo({ quote: view(r.intent), dest, messages: pack.messages });
+  return es.rechargePayTo({
+    quote: view(r.intent),
+    dest,
+    messages: pack.messages,
+    today: businessDateOf(c.now),
+  });
 }
 
 /** Eligió método: datos de pago y monto exacto; queda la intención esperando la referencia. */
@@ -151,6 +161,7 @@ export async function renewPayToReply(
     dest,
     planName: r.plan.name,
     months: r.intent.months,
+    today: businessDateOf(c.now),
   });
 }
 
@@ -192,6 +203,64 @@ export async function maybeRenewReference(
   const reference = extractReference(text, open !== null);
   if (!reference || !open) return null;
   return renewReferenceReply(tx, c, reference);
+}
+
+/**
+ * 04/12: ¿la foto es el comprobante del pago abierto? Con una intención abierta, un comprobante
+ * cuyo monto coincide (±2 %) con el que se le dio (o con el de hoy, si la pidió ayer) es el pago
+ * del plan, no un gasto. Devuelve la intención si coincide.
+ */
+export async function matchRenewProof(
+  tx: Tx,
+  c: RenewChatCtx,
+  read: { total: string; currency: "USD" | "VES" | "unknown" },
+): Promise<OpenRenewIntent | null> {
+  const open = await currentRenewIntent(tx, c.phoneId, c.now);
+  if (!open || !/^\d+(\.\d+)?$/.test(read.total.trim())) return null;
+  const want = open.intent.currency === "VES" ? "VES" : "USD";
+  if (read.currency !== "unknown" && read.currency !== want) return null;
+  const amounts = await intentAmounts(tx, c.tenantId, open, c.now);
+  return amounts.some((a) => amountMatches(a, read.total.trim())) ? open : null;
+}
+
+/** Una referencia leída de la foto que se puede reportar tal cual («ref Y»); null si no. */
+export function cleanProofReference(raw: string | null | undefined): string | null {
+  const r = (raw ?? "").replace(/\s+/g, "").toUpperCase();
+  return /^[A-Z0-9-]{4,30}$/.test(r) && /\d/.test(r) ? r : null;
+}
+
+/**
+ * Guarda la captura (adjunto) y la referencia leída en la intención y responde: con referencia,
+ * «¿Es el pago de tu plan?» con el botón; sin ella, que la escriba («ref 123456»), y al llegar se
+ * reporta con la captura.
+ */
+export async function renewProofReply(
+  tx: Tx,
+  open: OpenRenewIntent,
+  read: { total: string; reference: string | null | undefined; attachmentId: string | null },
+): Promise<Outbound> {
+  const reference = cleanProofReference(read.reference);
+  await saveRenewProof(tx, open, { attachmentId: read.attachmentId, reference });
+  if (!reference) return es.renewProofNoReference();
+  return es.renewProofRead({ currency: open.intent.currency, total: read.total.trim(), reference });
+}
+
+/** Tocó «Sí, es mi pago»: se reporta igual que «ref Y», con la captura como adjunto del pago. */
+export async function renewProofConfirmReply(tx: Tx, c: RenewChatCtx): Promise<Outbound> {
+  const open = await currentRenewIntent(tx, c.phoneId, c.now);
+  if (!open) return renewOfferReply(tx, c);
+  const reference = open.intent.proof?.reference;
+  if (!reference) return es.renewProofNoReference();
+  return renewReferenceReply(tx, c, reference);
+}
+
+/** El aviso de pago verificado o no verificado (housekeeping, o arriba de la respuesta, 04/12). */
+export function paymentNoticeOutbound(n: PaymentNotice, supportHint: string | null): Outbound {
+  if (n.status === "approved")
+    return n.kind === "recharge"
+      ? es.rechargeVerified(n.extraMessages ?? RECHARGE.messages)
+      : es.paymentVerified(n.plan.name, n.paidUntil ? businessDateOf(n.paidUntil) : null);
+  return es.paymentRejected({ reference: n.reference, reason: n.reason, supportHint });
 }
 
 /** Palabras con las que un negocio suspendido pide renovar (sin LLM). */

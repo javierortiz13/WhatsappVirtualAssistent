@@ -539,6 +539,12 @@ export const payment = app.table(
     /** Devuelto (0036, US-418): lo marca el fundador; no cambia la vigencia. */
     reversedAt: timestamp("reversed_at", { withTimezone: true }),
     reversedBy: text("reversed_by"),
+    /** Captura del comprobante que mandó el cliente por WhatsApp (0039). */
+    receiptAttachmentId: uuid("receipt_attachment_id").references(() => attachment.id, {
+      onDelete: "set null",
+    }),
+    /** Monto del día en que pidió los datos, si lo reportó al día siguiente (0039, ±2 %). */
+    altAmount: numeric("alt_amount", { precision: 18, scale: 2 }),
     ...timestamps,
   },
   (t) => [

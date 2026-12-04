@@ -38,6 +38,8 @@ export const IDS = {
   renew: (method: RenewMethod, plan: string, months: number) => `renew:${method}:${plan}:${months}`,
   /** Ya pagó y mandó la referencia sin haber elegido método: un toque y queda reportado. */
   renewRef: (method: RenewMethod, reference: string) => `renewref:${method}:${reference}`,
+  /** 04/12: «Sí, es mi pago» bajo la captura del comprobante (la referencia va en la intención). */
+  renewProof: "renewproof:yes",
   /** De dónde sale la tasa de los gastos en Bs (0012): BCV, los cambios USDT o preguntar. */
   bsMode: (mode: BsMode) => `bsmode:${mode}`,
   /** Confirmar o no "eliminar mi cuenta" (0017). */
@@ -110,6 +112,7 @@ export type ParsedReplyId =
   | { kind: "category_new_no" }
   | { kind: "renew"; method: RenewMethod; plan: string; months: number }
   | { kind: "renew_ref"; method: RenewMethod; reference: string }
+  | { kind: "renew_proof" }
   | { kind: "bs_mode"; mode: BsMode }
   | { kind: "erase"; answer: "yes" | "no" }
   | { kind: "signup"; value: string }
@@ -180,6 +183,9 @@ export function parseReplyId(raw: string): ParsedReplyId {
         return { kind: "renew_ref", method, reference };
       break;
     }
+    case "renewproof":
+      if (value === "yes") return { kind: "renew_proof" };
+      break;
     case "erase":
       if (value === "yes" || value === "no") return { kind: "erase", answer: value };
       break;

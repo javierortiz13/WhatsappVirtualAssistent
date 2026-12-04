@@ -360,7 +360,8 @@ describe("renovar el plan por WhatsApp", () => {
       sent: 0,
       skipped: 0,
     });
-    // Dos días después sin mensajes del dueño: se marca, pero no se manda (Meta exige plantilla).
+    // Dos días después sin mensajes del dueño: no se manda (Meta exige plantilla) y, desde el
+    // 04/12, tampoco se marca: queda pendiente para la respuesta a su próximo mensaje.
     // Los mensajes guardan la hora real de la base: el salto parte de la más tardía de las dos
     // (antes partía del reloj fijo y la prueba empezó a fallar al llegar esa fecha de verdad).
     clock = new Date(Math.max(clock.getTime(), Date.now()) + 2 * 24 * 3_600_000);
@@ -370,7 +371,10 @@ describe("renovar el plan por WhatsApp", () => {
     );
     expect(await sendPaymentNotices(t.db, client, { now: now(), supportHint: "WA" })).toEqual({
       sent: 0,
-      skipped: 1,
+      skipped: 0,
     });
+    const after = (await payments()).find((p) => p.id === left[0]?.id);
+    expect(after?.status).toBe("approved");
+    expect(after?.notifiedAt).toBeNull();
   });
 });

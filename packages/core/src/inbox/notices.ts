@@ -1,6 +1,6 @@
-import { type Db, everyTenantId, inArray, schema, withTenant } from "@caja/db";
-import { RECHARGE } from "../billing/plans";
+import { type Db, eq, everyTenantId, inArray, schema, withTenant } from "@caja/db";
 import { takePaymentNotices } from "../billing/renew";
+import { paymentNoticeOutbound } from "../billing/renew-chat";
 import type { RetentionNotice } from "../billing/retention";
 import { businessDateOf } from "../domain/dates";
 import { type Logger, maskPhone, silentLogger } from "../log";
@@ -12,8 +12,9 @@ import { windowOpenAt } from "./window";
 
 /**
  * Avisos de "pago verificado" o "no verificado" por WhatsApp (03/10). Corre en el housekeeping:
- * toma los pagos revisados sin aviso, los marca y escribe al dueño si le habló al bot en las
- * últimas 24 horas (fuera de esa ventana Meta exige plantilla; el estado se ve en "Mi plan").
+ * si el dueño le habló al bot en las últimas 24 horas, toma los pagos revisados sin aviso, los
+ * marca y le escribe. Con la ventana cerrada (Meta exige plantilla) quedan pendientes (04/12) y
+ * salen arriba de la respuesta a su próximo mensaje; mientras, el estado se ve en "Mi plan".
  */
 export async function sendPaymentNotices(
   db: Db,
@@ -28,6 +29,8 @@ export async function sendPaymentNotices(
   const log = opts.log ?? silentLogger;
   let sent = 0;
   let skipped = 0;
+  // Sin cliente de Meta no se toma nada: quedan para la respuesta al próximo mensaje.
+  if (!meta) return { sent, skipped };
   for (const tenantId of await everyTenantId(db)) {
     try {
       // 1) Se marcan y se confirma en la base; 2) se envía fuera de la transacción. Así un fallo
@@ -36,20 +39,11 @@ export async function sendPaymentNotices(
         takePaymentNotices(tx, tenantId, opts.now),
       );
       for (const n of notices) {
-        if (!n.to || !meta) {
+        if (!n.to) {
           skipped += 1;
           continue;
         }
-        const base =
-          n.status === "approved"
-            ? n.kind === "recharge"
-              ? es.rechargeVerified(n.extraMessages ?? RECHARGE.messages)
-              : es.paymentVerified(n.plan.name, n.paidUntil ? businessDateOf(n.paidUntil) : null)
-            : es.paymentRejected({
-                reference: n.reference,
-                reason: n.reason,
-                supportHint: opts.supportHint,
-              });
+        const base = paymentNoticeOutbound(n, opts.supportHint);
         // P4 (RW8a): los regalos de este pago van en el mismo aviso, si caben; si no, en la
         // próxima respuesta.
         const lines = n.points
@@ -91,7 +85,14 @@ export async function sendPaymentNotices(
             );
           sent += 1;
         } catch (err) {
-          // Ya quedó marcado: no se reintenta en bucle; el dueño lo ve en "Mi plan".
+          // 04/12: el aviso llega siempre. Se desmarca: sale en la próxima vuelta o arriba de la
+          // respuesta a su próximo mensaje; mientras, el dueño lo ve en "Mi plan".
+          await withTenant(db, tenantId, (tx) =>
+            tx
+              .update(schema.payment)
+              .set({ notifiedAt: null })
+              .where(eq(schema.payment.id, n.paymentId)),
+          );
           skipped += 1;
           log.warn(
             { err: err instanceof Error ? err.message : String(err), to: maskPhone(n.to.e164) },

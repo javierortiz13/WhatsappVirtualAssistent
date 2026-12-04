@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { PendingPayment } from "@/lib/admin";
 import { approvePaymentAction, rejectPaymentAction } from "../actions";
 import { METHOD_LABEL, usd, ves } from "../format";
@@ -17,6 +18,41 @@ export type PagosData = {
 export function amountOf(p: Pick<PendingPayment, "amount" | "currency">): string {
   if (p.currency === "VES") return ves(p.amount);
   return `${usd(p.amount)}${p.currency === "USDT" ? " USDT" : ""}`;
+}
+
+/**
+ * 04/12: reportado al día siguiente, el pago móvil trae el monto de hoy y el del día en que pidió
+ * los datos; vale cualquiera de los dos (±2 %).
+ */
+export function amountsOf(p: Pick<PendingPayment, "amount" | "currency" | "altAmount">): string {
+  const main = amountOf(p);
+  return p.altAmount ? `${main} o ${amountOf({ ...p, amount: p.altAmount })}` : main;
+}
+
+/** Las filas del comprobante y del monto alternativo, si las hay (04/12). */
+export function proofFacts(
+  p: Pick<PendingPayment, "id" | "tenantId" | "receiptAttachmentId" | "altAmount">,
+): [string, ReactNode][] {
+  return [
+    ...(p.altAmount
+      ? ([["Vale", "cualquiera de los dos montos, ±2 %"]] as [string, string][])
+      : []),
+    ...(p.receiptAttachmentId
+      ? ([
+          [
+            "Comprobante",
+            <a
+              key="c"
+              href={`/admin/pagos/comprobante/${p.id}?t=${p.tenantId}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Ver la captura
+            </a>,
+          ],
+        ] as [string, ReactNode][])
+      : []),
+  ];
 }
 
 /** «Plan Negocio · 1 mes» o «Recarga +500 mensajes». */
@@ -67,9 +103,10 @@ export function PagosView(d: PagosData) {
                     [
                       "Monto",
                       <b key="v" className="num">
-                        {amountOf(p)}
+                        {amountsOf(p)}
                       </b>,
                     ],
+                    ...proofFacts(p),
                     ["Método", METHOD_LABEL[p.method] ?? p.method],
                     ["Referencia", p.reference ?? "—"],
                     ["Para", whatFor(p)],
@@ -107,7 +144,7 @@ export function PagosView(d: PagosData) {
                       title={`¿Aprobar el pago de ${p.tenantName}?`}
                       body={
                         <p className="ad-note">
-                          {amountOf(p)} por {METHOD_LABEL[p.method] ?? p.method}
+                          {amountsOf(p)} por {METHOD_LABEL[p.method] ?? p.method}
                           {p.reference ? `, referencia ${p.reference}` : ""}. Verifícalo en tu banco
                           o billetera: al aprobar, {whatFor(p).toLowerCase()} queda activo.
                         </p>

@@ -8,7 +8,7 @@ import {
   monthNameEs,
 } from "../domain/dates";
 import { Decimal, formatMoney, parseVenezuelanAmount, type RateOrigin } from "../domain/money";
-import type { PagoMovilData } from "../domain/pago-movil";
+import { type PagoMovilData, splitPagoMovilDest } from "../domain/pago-movil";
 import { IDS, type Outbound, type RenewMethod } from "./outbound";
 import { INVITEE_NOTICE, leyendaQuoteLine } from "./points-es";
 
@@ -451,21 +451,64 @@ export function renewOffer(v: RenewOfferView): Outbound {
   };
 }
 
+/**
+ * Pago móvil (04/12): los datos uno por línea, para copiarlos con el dedo, y el monto de hoy sin
+ * separador de miles («Bs 19468,72»), como se escribe en la app del banco. null si los datos de
+ * cobro no vienen en tres partes («banco | teléfono | cédula») o el monto no es en Bs.
+ */
+function pagoMovilPayLines(q: RenewQuoteView, dest: string, today: IsoDate): string[] | null {
+  if (q.method !== "pago_movil" || q.currency !== "VES") return null;
+  const d = splitPagoMovilDest(dest);
+  if (!d) return null;
+  const [, mm, dd] = today.split("-");
+  const amount = new Decimal(q.amount).toFixed(2).replace(".", ",");
+  return [d.bank, d.phone, d.id, `Monto de hoy, ${dd}/${mm}: Bs ${amount}`];
+}
+
 /** Datos para pagar por el método elegido y qué mandar después. */
 export function renewPayTo(v: {
   quote: RenewQuoteView;
   dest: string;
   planName: string;
   months: number;
+  today: IsoDate;
 }): Outbound {
+  const pm = pagoMovilPayLines(v.quote, v.dest, v.today);
   return {
     type: "text",
     body: [
       `*${RENEW_METHOD_LABELS[v.quote.method]}* · Plan ${v.planName}, ${monthsText(v.months)}`,
-      `Monto: ${renewAmount(v.quote)}`,
-      `Datos: ${v.dest}`,
+      ...(pm ?? [`Monto: ${renewAmount(v.quote)}`, `Datos: ${v.dest}`]),
       "Cuando pagues, mándame la referencia. Ejemplo: _ref 123456_",
     ].join("\n"),
+  };
+}
+
+/**
+ * 04/12: la captura del comprobante del pago del plan, con la intención abierta y el monto que
+ * coincide. Con la referencia leída, un botón la reporta igual que «ref Y».
+ */
+export function renewProofRead(v: {
+  currency: "VES" | "USD" | "USDT";
+  total: string;
+  reference: string;
+}): Outbound {
+  const money =
+    v.currency === "VES"
+      ? formatMoney(v.total, "VES")
+      : `${formatMoney(v.total, "USD")}${v.currency === "USDT" ? " USDT" : ""}`;
+  return {
+    type: "buttons",
+    body: `Vi tu comprobante de ${v.currency === "VES" ? "Pago Móvil" : "pago"}: ${money}, ref ${v.reference}. ¿Es el pago de tu plan?`,
+    buttons: [{ id: IDS.renewProof, title: "Sí, es mi pago" }],
+  };
+}
+
+/** 04/12: el comprobante coincide pero no se lee la referencia. */
+export function renewProofNoReference(): Outbound {
+  return {
+    type: "text",
+    body: "Vi tu comprobante, pero no leo la referencia. Escríbemela así: ref 123456",
   };
 }
 
@@ -3182,13 +3225,14 @@ export function rechargePayTo(v: {
   quote: RenewQuoteView;
   dest: string;
   messages: number;
+  today: IsoDate;
 }): Outbound {
+  const pm = pagoMovilPayLines(v.quote, v.dest, v.today);
   return {
     type: "text",
     body: [
       `*${RENEW_METHOD_LABELS[v.quote.method]}* · Recarga de ${v.messages} mensajes`,
-      `Monto: ${renewAmount(v.quote)}`,
-      `Datos: ${v.dest}`,
+      ...(pm ?? [`Monto: ${renewAmount(v.quote)}`, `Datos: ${v.dest}`]),
       "Cuando pagues, mándame la referencia. Ejemplo: _ref 123456_",
     ].join("\n"),
   };
