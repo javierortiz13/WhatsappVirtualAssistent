@@ -24,6 +24,7 @@ const OFF: FlagState = {
   reengageAsk: false,
   nightRotation: false,
   reengageTemplate: false,
+  cadence: false,
   inWindow: false,
   template: false,
   viaTemplate: false,
@@ -199,8 +200,16 @@ describe("retención E1–E3 (A-0051)", () => {
       nightRotation: false,
       reengageTemplate: false,
     });
-    expect(missingNeeds("reengageTemplate", OFF)).toEqual(["prefs", "nudge", "reengageAsk"]);
-    expect(missingNeeds("reengageTemplate", { ...PROD, reengageAsk: true })).toEqual([]);
+    // A-0055: E1 (d1/d2/d3) también necesita el ritmo diario v2.
+    expect(missingNeeds("reengageTemplate", OFF)).toEqual([
+      "prefs",
+      "nudge",
+      "reengageAsk",
+      "cadence",
+    ]);
+    expect(missingNeeds("reengageTemplate", { ...PROD, reengageAsk: true, cadence: true })).toEqual(
+      [],
+    );
     expect(APPROVALS["A-0051"].status).toBe("pending");
     for (const key of ["reengageAsk", "nightRotation"] as const)
       expect(applyFlagChange(PROD, key, true, "A-0051")).toEqual({
@@ -212,9 +221,34 @@ describe("retención E1–E3 (A-0051)", () => {
       error: "approval_pending",
       key: "reengageAsk",
     });
-    // Apagar E3 apaga E1 con él.
+    // Apagar E3 apaga E1 y el ritmo diario con él.
     expect(
-      dependentsOn("reengageAsk", { ...PROD, reengageAsk: true, reengageTemplate: true }),
+      dependentsOn("reengageAsk", {
+        ...PROD,
+        reengageAsk: true,
+        cadence: true,
+        reengageTemplate: true,
+      }).sort(),
+    ).toEqual(["cadence", "reengageTemplate"]);
+  });
+
+  it("ritmo diario v2 (A-0055): apagado por defecto, necesita Avisos, el aviso y E3; pendiente", () => {
+    expect(HABIT_DEFAULTS.cadence).toBe(false);
+    expect(missingNeeds("cadence", OFF)).toEqual(["prefs", "nudge", "reengageAsk"]);
+    expect(missingNeeds("cadence", { ...PROD, reengageAsk: true })).toEqual([]);
+    expect(APPROVALS["A-0055"].status).toBe("pending");
+    expect(applyFlagChange({ ...PROD, reengageAsk: true }, "cadence", true, "A-0055")).toEqual({
+      ok: false,
+      error: "approval_pending",
+    });
+    // Apagar el ritmo diario apaga E1 d1/d2/d3.
+    expect(
+      dependentsOn("cadence", {
+        ...PROD,
+        reengageAsk: true,
+        cadence: true,
+        reengageTemplate: true,
+      }),
     ).toEqual(["reengageTemplate"]);
   });
 });

@@ -16,6 +16,7 @@ import {
 import { businessDateOf } from "../domain/dates";
 import { Decimal } from "../domain/money";
 import {
+  cadenceOn,
   type HabitSettings,
   habitSettings,
   keptDays,
@@ -117,6 +118,8 @@ export type NudgeRun = {
   >;
   /** Corrida fuera de 20:00–20:29: no se miró nada. */
   outside: boolean;
+  /** Con el ritmo diario v2 encendido no hace nada: N sale por la cola `reengage`. */
+  cadence?: true;
 };
 
 type Pending = { phoneId: string; e164: string; messageId: string; out: Outbound };
@@ -132,6 +135,8 @@ export async function ignoredInARow(
   phoneId: string,
   since: Date,
   now: Date,
+  /** Cuántos envíos atrás mira (el ritmo diario v2 manda hasta 3 al día). */
+  lookback = NUDGE_IGNORED_TO_PAUSE * 2,
 ): Promise<number> {
   const m = schema.message;
   const sent = await tx
@@ -144,12 +149,14 @@ export async function ignoredInARow(
         eq(m.status, "ok"),
         gt(m.createdAt, since),
         lt(m.createdAt, caracasDayStart(now)),
+        // Ritmo diario v2 (A-0055): sus toques también cuentan (marca `cadence`).
         sql`(${m.toolCalls} @> ${JSON.stringify([{ name: NUDGE_MARK }])}::jsonb
-             or ${m.toolCalls} @> ${JSON.stringify([{ name: REENGAGE_T_MARK }])}::jsonb)`,
+             or ${m.toolCalls} @> ${JSON.stringify([{ name: REENGAGE_T_MARK }])}::jsonb
+             or ${m.toolCalls} @> ${JSON.stringify([{ name: "cadence" }])}::jsonb)`,
       ),
     )
     .orderBy(desc(m.createdAt))
-    .limit(NUDGE_IGNORED_TO_PAUSE * 2);
+    .limit(lookback);
   if (!sent.length) return 0;
   const kept = await keptDays(tx, tenantId);
   const days = [...new Set(sent.map((r) => businessDateOf(r.at)))];
@@ -401,6 +408,8 @@ export async function runHabitNudges(
   const flags = await habitSettings(db);
   // Sin «apagar y encender avisos», el «No me recuerdes» del aviso no funcionaría.
   if (!flags.nudge || !flags.prefs) return run;
+  // Ritmo diario v2 (A-0055): N (o el cierre) sale por la cola `reengage`; aquí, nada.
+  if (cadenceOn(flags)) return { ...run, cadence: true };
   const early = inEarlyNudgeWindow(now);
   if (!early && !inNudgeWindow(now)) return { ...run, outside: true };
   for (const tenantId of await everyTenantId(db)) {

@@ -6,7 +6,7 @@ import { attachAtSignup, codeCheck, parseInviteCode, REFERRAL } from "../billing
 import { Decimal, parseVenezuelanAmount } from "../domain/money";
 import { classifyPref } from "../inbox/prefs";
 import type { AccountKind } from "../ledger/accounts";
-import { habitSettings } from "../ledger/habits";
+import { cadenceOn, habitSettings } from "../ledger/habits";
 import { consentTextVersion } from "../render/es-VE";
 import { es, type Outbound, parseReplyId } from "../render/index";
 import {
@@ -471,6 +471,16 @@ export async function handleSignup(
         if (row.contactOffAt) await carryOptOut(db, created, now);
         // P4-B (US-421, US-423): la invitación se crea con la cuenta, y el +50 antes de «Listo».
         const extra = final.ref ? await signupReferral(db, created.tenantId, final.ref, now) : null;
+        // Ritmo diario v2 (A-0055): el aviso único y E3-reg en el mensaje final, si caben.
+        const v2 = cadenceOn(await habitSettings(db)) && !row.contactOffAt;
+        const { shown, ...tour } = es.signupTour(
+          cfg.dashboardUrl,
+          final.kind ?? "personal",
+          Boolean(final.accounts?.length),
+          Boolean(row.contactOffAt),
+          { notice: v2, ask: v2 },
+        );
+        if (shown && (shown.notice || shown.ask)) await signupShown(db, created, shown, now);
         return {
           outbound: [
             es.signupDone({
@@ -478,12 +488,7 @@ export async function handleSignup(
               founderUntil: created.founderUntil,
               trialMessages: TRIAL_MESSAGES + (extra ?? 0),
             }),
-            es.signupTour(
-              cfg.dashboardUrl,
-              final.kind ?? "personal",
-              Boolean(final.accounts?.length),
-              Boolean(row.contactOffAt),
-            ),
+            tour as Outbound,
           ],
           step: "done",
           created,
@@ -559,6 +564,37 @@ async function carryOptOut(
       after: { source: "signup", text_id: "SR-STOP", text_version: consentTextVersion["SR-STOP"] },
       channel: "whatsapp",
     });
+  });
+}
+
+/**
+ * Los mensajes del registro no van a `message`: lo que se mostró del ritmo diario v2 queda en
+ * `audit_log` (texto y versión). Con eso el aviso único no se repite y el «Sí, dale» de E3-reg se
+ * audita con su texto.
+ */
+export const SIGNUP_SHOWN_ACTION = { ask: "reengage_ask_shown", notice: "cadence_notice" } as const;
+
+async function signupShown(
+  db: Db,
+  created: { tenantId: string; phoneId: string },
+  shown: { notice: boolean; ask: boolean },
+  now: Date,
+): Promise<void> {
+  await withTenant(db, created.tenantId, async (tx) => {
+    const row = (action: string, textId: "E3-reg" | "RD-aviso") => ({
+      tenantId: created.tenantId,
+      actorType: "system" as const,
+      actorId: null,
+      action,
+      entity: "phone_number",
+      entityId: created.phoneId,
+      after: { source: "signup", text_id: textId, text_version: consentTextVersion[textId] },
+      channel: "whatsapp",
+      createdAt: now,
+    });
+    if (shown.notice)
+      await tx.insert(schema.auditLog).values(row(SIGNUP_SHOWN_ACTION.notice, "RD-aviso"));
+    if (shown.ask) await tx.insert(schema.auditLog).values(row(SIGNUP_SHOWN_ACTION.ask, "E3-reg"));
   });
 }
 

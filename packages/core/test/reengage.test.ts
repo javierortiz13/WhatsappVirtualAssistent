@@ -3,10 +3,11 @@ import { seedTenant } from "@caja/db/seed";
 import { createTestDb } from "@caja/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, businessDateOf } from "../src/domain/dates";
+import { cadencePayloads, cadenceStats } from "../src/inbox/cadence";
 import { takeUnsolicitedSlot } from "../src/inbox/gate";
 import { ingestWebhook } from "../src/inbox/ingest";
 import { pickNightVariant, runHabitNudges } from "../src/inbox/nudge";
-import { reengagePayloads, reengageSlot, runReengage } from "../src/inbox/reengage";
+import { reengageSlot, runReengage } from "../src/inbox/reengage";
 import { reengageStats } from "../src/inbox/reengage-stats";
 import { usualMinuteOf } from "../src/inbox/usual-hour";
 import { saveHabitSettings } from "../src/ledger/habits";
@@ -130,7 +131,7 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
           JSON.stringify({
             data: [
               {
-                name: "rocco_recordatorio_anotar",
+                name: decodeURIComponent(/name=([^&]+)/.exec(u)?.[1] ?? ""),
                 status: quality.status,
                 category: quality.category,
                 quality_score: { score: quality.score },
@@ -170,10 +171,18 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
   const TEMPLATE = { name: "rocco_recordatorio_anotar", language: "es", wabaId: "WABA" };
   let capWarnings = 0;
   let heldWarnings = 0;
+  const TEMPLATES = {
+    d1: "rocco_recordatorio_d1",
+    d2: "rocco_recordatorio_d2",
+    d3: "rocco_recordatorio_d3",
+    language: "es",
+    wabaId: "WABA" as string | null,
+  };
   const run = (now: Date, over: Partial<Parameters<typeof runReengage>[2]> = {}) =>
     runReengage(t.db, meta, {
       now,
       template: TEMPLATE,
+      cadenceTemplates: TEMPLATES,
       capUsd: 10,
       rateUsd: 0.074,
       onCapReached: () => {
@@ -326,6 +335,7 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
       reengageOptInAt: null,
       reengageDeclinedAt: null,
       reengageMinute: null,
+      cadenceLevel: null,
     });
     await saveHabitSettings(
       t.db,
@@ -336,7 +346,9 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
         streakLine: true,
         dailyClose: false,
         reengageAsk: true,
-        reengageTemplate: true,
+        // E1 es parte del ritmo diario v2 (A-0055): sin `cadence`, ninguna plantilla.
+        reengageTemplate: false,
+        cadence: false,
         nightRotation: false,
       },
       "test",
@@ -473,11 +485,11 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
       { name: "habit_nudge", args: { n: 0, v: "N1", at_usual: true } },
     ]);
     expect(m?.status).toBe("ok");
-    // La ventana se cierra después: la plantilla no sale el mismo día (la puerta ve la marca).
+    // La ventana se cierra después: sin el ritmo diario v2 no hay plantilla (A-0055).
     await withTenant(t.db, tenantId, (tx) =>
       tx.delete(schema.message).where(eq(schema.message.direction, "in")),
     );
-    expect((await run(at(10, 30))).skipped).toMatchObject({ slot_taken: 1 });
+    expect((await run(at(10, 30))).skipped).toMatchObject({ template_off: 1 });
     expect(templatesSent()).toEqual([]);
   });
 
@@ -508,36 +520,6 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
     expect(bodyText(textsSent()[0])).toMatch(/^¿Cómo te fue hoy\?/);
   });
 
-  it("ventana cerrada → la plantilla E1 con sus tres payloads (hoy); una por día", async () => {
-    await optIn(phoneId, 600);
-    const r = await run(at(10, 5));
-    expect(r).toMatchObject({ text: 0, templates: 1 });
-    const [p] = templatesSent();
-    expect(p?.to).toBe(OWNER);
-    const template = p?.body.template as {
-      name: string;
-      language: { code: string };
-      components: { index: string; parameters: { payload: string }[] }[];
-    };
-    expect(template.name).toBe("rocco_recordatorio_anotar");
-    expect(template.language.code).toBe("es");
-    expect(template.components.map((c) => c.parameters[0]?.payload)).toEqual([
-      "menu:expense",
-      `habit:nospend:${TODAY()}`,
-      "pref:yes:all_off",
-    ]);
-    expect(reengagePayloads(TODAY())).toEqual([
-      "menu:expense",
-      `habit:nospend:${TODAY()}`,
-      "pref:yes:all_off",
-    ]);
-    const [m] = await marks(tenantId, "reengage_t");
-    expect(m?.status).toBe("ok");
-    expect(m?.waMessageId).toMatch(/^wamid\.R1/);
-    expect((await run(at(10, 10))).skipped).toMatchObject({ slot_taken: 1 });
-    expect(templatesSent()).toHaveLength(1);
-  });
-
   it("nada cumplido hoy: con un registro de hoy, nada", async () => {
     await optIn(phoneId, 600);
     await record(tenantId, cashierId, at(9, 0));
@@ -549,109 +531,6 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
     await optIn(phoneId, 600);
     expect((await run(at(11, 6))).skipped).toMatchObject({ not_due: 1 });
     expect(posts).toEqual([]);
-  });
-
-  it("corrida de 3: la 4.ª no sale; un mensaje suyo la reinicia", async () => {
-    await optIn(phoneId, 600);
-    for (const d of [-3, -2, -1]) await pastTemplate(tenantId, phoneId, at(10, 5, d));
-    // El día de ayer quedó cumplido (lo anotó el cajero): no es la pausa, es la corrida.
-    await record(tenantId, cashierId, at(15, 0, -1));
-    expect((await run(at(10, 5))).skipped).toMatchObject({ run_done: 1 });
-    expect(templatesSent()).toEqual([]);
-    // Escribió ayer a las 10:10 (la ventana ya cerró): la corrida empieza de nuevo.
-    await wrote(tenantId, phoneId, at(10, 10, -1));
-    expect(await run(at(10, 15))).toMatchObject({ templates: 1 });
-  });
-
-  it("las plantillas ignoradas cuentan para la pausa de 14 días", async () => {
-    await optIn(phoneId, 600);
-    for (const d of [-3, -2, -1]) await pastTemplate(tenantId, phoneId, at(10, 5, d));
-    expect(await run(at(10, 5))).toMatchObject({ paused: 1, templates: 0 });
-    const [p] = await t.db
-      .select()
-      .from(schema.phoneNumber)
-      .where(eq(schema.phoneNumber.id, phoneId));
-    expect(p?.nudgePausedUntil?.getTime()).toBe(at(10, 5).getTime() + 14 * DAY);
-  });
-
-  it("tope: con el tope justo sale la última que cabe y la siguiente no; un aviso a Sentry por día", async () => {
-    await optIn(phoneId, 600);
-    await optIn(phoneB, 600);
-    // Dos plantillas de otro negocio este mes.
-    const cPhone = (await t.db.select().from(schema.phoneNumber)).find(
-      (x) => x.tenantId === tenantC,
-    );
-    await pastTemplate(tenantC, cPhone?.id ?? "", new Date(at(10, 0).getTime() - HOUR));
-    await pastTemplate(tenantC, cPhone?.id ?? "", new Date(at(10, 0).getTime() - 2 * HOUR));
-    const r = await run(at(10, 5), { capUsd: 3 * 0.074 });
-    expect(r.templates).toBe(1);
-    expect(r.skipped).toMatchObject({ cap_reached: 1 });
-    expect(capWarnings).toBe(1);
-    await run(at(10, 10), { capUsd: 3 * 0.074 });
-    expect(capWarnings).toBe(1);
-    expect(templatesSent()).toHaveLength(1);
-  });
-
-  it("sin META_REENGAGE_MONTHLY_CAP_USD no sale ninguna plantilla", async () => {
-    await optIn(phoneId, 600);
-    expect((await run(at(10, 5), { capUsd: null })).skipped).toMatchObject({ no_cap: 1 });
-    expect(posts).toEqual([]);
-  });
-
-  it("calidad: categoría UTILITY, número no GREEN, plantilla en amarillo o lectura sin datos → no sale", async () => {
-    await optIn(phoneId, 600);
-    quality.category = "UTILITY";
-    expect((await run(at(10, 5))).skipped).toMatchObject({ quality: 1 });
-    Object.assign(quality, { category: "MARKETING", phone: "YELLOW" });
-    expect((await run(at(10, 5))).skipped).toMatchObject({ quality: 1 });
-    Object.assign(quality, { phone: "GREEN", score: "YELLOW" });
-    expect((await run(at(10, 5))).skipped).toMatchObject({ quality: 1 });
-    Object.assign(quality, { score: "GREEN", unreadable: true });
-    expect((await run(at(10, 5))).skipped).toMatchObject({ quality: 1 });
-    Object.assign(quality, { unreadable: false });
-    expect(
-      (await run(at(10, 5), { template: { ...TEMPLATE, wabaId: null } })).skipped,
-    ).toMatchObject({ quality: 1 });
-    expect(posts).toEqual([]);
-  });
-
-  it("retenida por calidad: la cola para ese día y avisa", async () => {
-    await optIn(phoneId, 600);
-    await optIn(phoneB, 600);
-    script = () => ({ held: true });
-    const r = await run(at(10, 5));
-    expect(r).toMatchObject({ held: 1, templates: 0 });
-    expect(r.skipped).toMatchObject({ held_today: 1 });
-    expect(heldWarnings).toBe(1);
-    // La vuelta siguiente: ninguno de los dos (la retenida ya ocupa el día del primero).
-    expect((await run(at(10, 10))).skipped).toMatchObject({ held_today: 2 });
-    expect(templatesSent()).toHaveLength(1);
-  });
-
-  it("131049 (límite de marketing por usuario): se cuenta, no se reintenta y no bloquea 7 días", async () => {
-    await optIn(phoneId, 600);
-    script = () => ({ error: 131049 });
-    const r = await run(at(10, 5));
-    expect(r.failedByCode).toEqual({ "131049": 1 });
-    const [m] = await marks(tenantId, "reengage_t");
-    expect(m?.status).toBe("limited");
-    expect(m?.toolCalls).toEqual([
-      { name: "reengage_t", args: { template: "rocco_recordatorio_anotar", code: 131049 } },
-    ]);
-    script = () => ({});
-    expect((await run(at(10, 10))).skipped).toMatchObject({ slot_taken: 1 });
-    // Otro día no cuenta como fallo de la puerta.
-    expect(
-      await withTenant(t.db, tenantId, (tx) =>
-        takeUnsolicitedSlot(tx, {
-          tenantId,
-          phoneId,
-          kind: "reengage_t",
-          now: at(10, 5, 1),
-          tenantBlocked: false,
-        }),
-      ),
-    ).toEqual({ allow: true });
   });
 
   it("la hora habitual se recalcula una vez al día, en la primera vuelta desde las 08:00", async () => {
@@ -694,69 +573,293 @@ describe("la cola `reengage` y la puerta `reengage_t`", () => {
     expect(posts.map((p) => p.to)).toEqual([OWNER_B]);
   });
 
-  it("/admin: entregas (solo con E3 encendido), toques y «No me escribas» de la plantilla; solo conteos", async () => {
-    await optIn(phoneId, 600);
-    await run(at(10, 5));
-    const [m] = await marks(tenantId, "reengage_t");
-    const wa = m?.waMessageId ?? "";
-    const delivered = (id: string) => {
+  describe("E1 d1/d2/d3 (ritmo diario v2, A-0055): la ventana cerrada, a su hora", () => {
+    beforeEach(() =>
+      saveHabitSettings(t.db, { cadence: true, reengageTemplate: true }, "test", at(12, 0)),
+    );
+    const e1 = async (tid: string, pid: string, when: Date, d: string, status = "ok") =>
+      withTenant(t.db, tid, (tx) =>
+        tx.insert(schema.message).values({
+          tenantId: tid,
+          phoneId: pid,
+          direction: "out",
+          kind: "template",
+          status,
+          createdAt: when,
+          toolCalls: [
+            { name: "reengage_t", args: { template: `rocco_recordatorio_${d}`, d } },
+            { name: "cadence", args: { f: "E1", level: "completo", d } },
+          ],
+        }),
+      );
+    const tpl = (p: Post | undefined) =>
+      p?.body.template as {
+        name: string;
+        language: { code: string };
+        components: { parameters: { payload: string }[] }[];
+      };
+    const payloads = (p: Post | undefined) =>
+      tpl(p).components.map((c) => c.parameters[0]?.payload);
+
+    it("d1 con sus tres payloads (hoy); una por día; las marcas llevan el día", async () => {
+      await optIn(phoneId, 600);
+      expect(await run(at(9, 55))).toMatchObject({ cadence: { sent: { E1: 0 } } });
+      const r = await run(at(10, 5));
+      expect(r.cadence?.sent.E1).toBe(1);
+      const [p] = templatesSent();
+      expect(p?.to).toBe(OWNER);
+      expect(tpl(p).name).toBe("rocco_recordatorio_d1");
+      expect(tpl(p).language.code).toBe("es");
+      expect(payloads(p)).toEqual(["menu:expense", `habit:nospend:${TODAY()}`, "pref:yes:all_off"]);
+      expect(cadencePayloads("d1", TODAY())).toEqual(payloads(p));
+      const [m] = await marks(tenantId, "reengage_t");
+      expect(m?.status).toBe("ok");
+      expect(m?.waMessageId).toMatch(/^wamid\.R1/);
+      expect(m?.toolCalls).toEqual([
+        { name: "reengage_t", args: { template: "rocco_recordatorio_d1", d: "d1" } },
+        { name: "cadence", args: { f: "E1", level: "completo", d: "d1" } },
+      ]);
+      await run(at(10, 10));
+      expect(templatesSent()).toHaveLength(1);
+      // Una vuelta tardía (más de 60 min después de su hora) no manda nada.
+      await withTenant(t.db, tenantId, (tx) => tx.delete(schema.message));
+      await run(at(11, 6));
+      expect(templatesSent()).toHaveLength(1);
+    });
+
+    it("d2 y d3: «Mañana lo vemos» (cad:later) y sin «Hoy no gasté»; la 4.ª no sale; un mensaje suyo reinicia", async () => {
+      await optIn(phoneId, 600);
+      // Días cumplidos (por el cajero): no es la pausa, es la corrida.
+      await record(tenantId, cashierId, at(15, 0, -1));
+      await record(tenantId, cashierId, at(15, 0, -2));
+      await e1(tenantId, phoneId, at(10, 5, -1), "d1");
+      await run(at(10, 5));
+      expect(tpl(templatesSent()[0]).name).toBe("rocco_recordatorio_d2");
+      expect(payloads(templatesSent()[0])).toEqual([
+        "menu:expense",
+        "cad:later",
+        "pref:yes:all_off",
+      ]);
+      await withTenant(t.db, tenantId, (tx) =>
+        tx
+          .update(schema.message)
+          .set({ createdAt: at(10, 5, -2) })
+          .where(eq(schema.message.createdAt, at(10, 5, -1))),
+      );
+      await withTenant(t.db, tenantId, (tx) =>
+        tx
+          .update(schema.message)
+          .set({ createdAt: at(10, 5, -1) })
+          .where(eq(schema.message.createdAt, at(10, 5))),
+      );
+      await record(tenantId, cashierId, at(15, 0, -3));
+      await run(at(10, 5));
+      expect(tpl(templatesSent()[1]).name).toBe("rocco_recordatorio_d3");
+      expect(payloads(templatesSent()[1])).toEqual(["menu:expense", "pref:yes:all_off"]);
+      // Tres sin respuesta: la 4.ª no sale.
+      await withTenant(t.db, tenantId, (tx) => tx.delete(schema.message));
+      for (const [d, k] of [
+        [-3, "d1"],
+        [-2, "d2"],
+        [-1, "d3"],
+      ] as const)
+        await e1(tenantId, phoneId, at(10, 5, d), k);
+      expect((await run(at(10, 5))).cadence?.skipped).toMatchObject({ run_done: 1 });
+      expect(templatesSent()).toHaveLength(2);
+      // Escribió ayer a las 10:10 (la ventana ya cerró): vuelve a d1.
+      await wrote(tenantId, phoneId, at(10, 10, -1));
+      expect((await run(at(10, 15))).cadence?.sent.E1).toBe(1);
+      expect(tpl(templatesSent()[2]).name).toBe("rocco_recordatorio_d1");
+    });
+
+    it("las plantillas ignoradas cuentan para la pausa de 14 días", async () => {
+      await optIn(phoneId, 600);
+      for (const [d, k] of [
+        [-3, "d1"],
+        [-2, "d2"],
+        [-1, "d3"],
+      ] as const)
+        await e1(tenantId, phoneId, at(10, 5, d), k);
+      expect((await run(at(10, 5))).cadence).toMatchObject({ paused: 1, sent: { E1: 0 } });
+      const [p] = await t.db
+        .select()
+        .from(schema.phoneNumber)
+        .where(eq(schema.phoneNumber.id, phoneId));
+      expect(p?.nudgePausedUntil?.getTime()).toBe(at(10, 5).getTime() + 14 * DAY);
+    });
+
+    it("niveles: ligero recibe E1; solo_noche y apagado no; sin el «Sí» de E3, nada", async () => {
+      await optIn(phoneId, 600);
+      const level = (cadenceLevel: string | null, over: Record<string, unknown> = {}) =>
+        t.db
+          .update(schema.phoneNumber)
+          .set({ cadenceLevel, ...over })
+          .where(eq(schema.phoneNumber.id, phoneId));
+      await level("solo_noche");
+      expect((await run(at(10, 5))).cadence?.skipped).toMatchObject({ level: 1 });
+      await level("apagado");
+      expect((await run(at(10, 5))).cadence?.sent.E1).toBe(0);
+      await level("ligero", { reengageOptInAt: null });
+      expect((await run(at(10, 5))).cadence?.sent.E1).toBe(0);
+      expect(posts).toEqual([]);
+      await optIn(phoneId, 600);
+      expect((await run(at(10, 5))).cadence?.sent.E1).toBe(1);
+    });
+
+    it("tope: con el tope justo sale la última que cabe y la siguiente no; un aviso a Sentry por día", async () => {
+      await optIn(phoneId, 600);
+      await optIn(phoneB, 600);
+      const cPhone = (await t.db.select().from(schema.phoneNumber)).find(
+        (x) => x.tenantId === tenantC,
+      );
+      await pastTemplate(tenantC, cPhone?.id ?? "", new Date(at(10, 0).getTime() - HOUR));
+      await pastTemplate(tenantC, cPhone?.id ?? "", new Date(at(10, 0).getTime() - 2 * HOUR));
+      const r = await run(at(10, 5), { capUsd: 3 * 0.074 });
+      expect(r.cadence?.sent.E1).toBe(1);
+      expect(r.cadence?.skipped).toMatchObject({ cap_reached: 1 });
+      expect(capWarnings).toBe(1);
+      await run(at(10, 10), { capUsd: 3 * 0.074 });
+      expect(capWarnings).toBe(1);
+      expect(templatesSent()).toHaveLength(1);
+    });
+
+    it("sin META_REENGAGE_MONTHLY_CAP_USD, o sin las plantillas, no sale ninguna", async () => {
+      await optIn(phoneId, 600);
+      expect((await run(at(10, 5), { capUsd: null })).cadence?.skipped).toMatchObject({
+        no_cap: 1,
+      });
+      expect((await run(at(10, 5), { cadenceTemplates: null })).cadence?.skipped).toMatchObject({
+        template_off: 1,
+      });
+      expect(posts).toEqual([]);
+    });
+
+    it("calidad: categoría UTILITY, número no GREEN (YELLOW/RED), plantilla en amarillo o lectura sin datos → no sale", async () => {
+      await optIn(phoneId, 600);
+      const q = async () => (await run(at(10, 5))).cadence?.skipped;
+      quality.category = "UTILITY";
+      expect(await q()).toMatchObject({ quality: 1 });
+      Object.assign(quality, { category: "MARKETING", phone: "YELLOW" });
+      expect(await q()).toMatchObject({ quality: 1 });
+      Object.assign(quality, { phone: "RED" });
+      expect(await q()).toMatchObject({ quality: 1 });
+      Object.assign(quality, { phone: "GREEN", score: "YELLOW" });
+      expect(await q()).toMatchObject({ quality: 1 });
+      Object.assign(quality, { score: "GREEN", unreadable: true });
+      expect(await q()).toMatchObject({ quality: 1 });
+      Object.assign(quality, { unreadable: false });
+      expect(
+        (await run(at(10, 5), { cadenceTemplates: { ...TEMPLATES, wabaId: null } })).cadence
+          ?.skipped,
+      ).toMatchObject({ quality: 1 });
+      expect(posts).toEqual([]);
+    });
+
+    it("retenida por calidad: la cola para ese día y avisa", async () => {
+      await optIn(phoneId, 600);
+      await optIn(phoneB, 600);
+      script = () => ({ held: true });
+      const r = await run(at(10, 5));
+      expect(r.cadence).toMatchObject({ held: 1, sent: { E1: 0 } });
+      expect(r.cadence?.skipped).toMatchObject({ held_today: 1 });
+      expect(heldWarnings).toBe(1);
+      // La vuelta siguiente: el primero ya tiene su E1 del día; el segundo, retenida hoy.
+      expect((await run(at(10, 10))).cadence?.skipped).toMatchObject({ held_today: 1 });
+      expect(templatesSent()).toHaveLength(1);
+    });
+
+    it("131049 (límite de marketing por usuario): se cuenta, no se reintenta y no bloquea 7 días", async () => {
+      await optIn(phoneId, 600);
+      script = () => ({ error: 131049 });
+      const r = await run(at(10, 5));
+      expect(r.cadence?.failedByCode).toEqual({ "131049": 1 });
+      const [m] = await marks(tenantId, "reengage_t");
+      expect(m?.status).toBe("limited");
+      expect(m?.toolCalls).toEqual([
+        { name: "reengage_t", args: { template: "rocco_recordatorio_d1", d: "d1", code: 131049 } },
+        { name: "cadence", args: { f: "E1", level: "completo", d: "d1" } },
+      ]);
+      script = () => ({});
+      await run(at(10, 10));
+      expect(posts).toEqual([]);
+      expect(
+        await withTenant(t.db, tenantId, (tx) =>
+          takeUnsolicitedSlot(tx, {
+            tenantId,
+            phoneId,
+            kind: "reengage_t",
+            now: at(10, 5, 1),
+            tenantBlocked: false,
+          }),
+        ),
+      ).toEqual({ allow: true });
+    });
+
+    it("/admin: entregas, toques y «No me escribas» de la plantilla (E1-d1); solo conteos", async () => {
+      await optIn(phoneId, 600);
+      await run(at(10, 5));
+      const [m] = await marks(tenantId, "reengage_t");
+      const wa = m?.waMessageId ?? "";
       const p = structuredClone(fx.deliveredStatus) as unknown as {
         entry: { changes: { value: { statuses: { id: string }[] } }[] }[];
       };
-      const s = p.entry[0]?.changes[0]?.value.statuses[0];
-      if (s) s.id = id;
-      return ingestWebhook({ db: t.db, enqueue: async () => {} }, p);
-    };
-    await delivered(wa);
-    // La respuesta rápida de la plantilla: el evento guarda el contexto y el payload.
-    const [ev] = await t.db
-      .insert(schema.webhookEvent)
-      .values({
-        eventKey: "msg:wamid.TAP1",
-        payload: { replyTo: wa, replyId: "pref:yes:all_off" },
-        status: "done",
-      })
-      .returning({ id: schema.webhookEvent.id });
-    await withTenant(t.db, tenantId, async (tx) => {
-      await tx.insert(schema.message).values({
-        tenantId,
-        phoneId,
-        direction: "in",
-        kind: "interactive",
-        body: "No me escribas",
-        webhookEventId: ev?.id ?? null,
-        createdAt: at(10, 20),
+      const st = p.entry[0]?.changes[0]?.value.statuses[0];
+      if (st) st.id = wa;
+      await ingestWebhook({ db: t.db, enqueue: async () => {} }, p);
+      const [ev] = await t.db
+        .insert(schema.webhookEvent)
+        .values({
+          eventKey: "msg:wamid.TAP1",
+          payload: { replyTo: wa, replyId: "pref:yes:all_off" },
+          status: "done",
+        })
+        .returning({ id: schema.webhookEvent.id });
+      await withTenant(t.db, tenantId, async (tx) => {
+        await tx.insert(schema.message).values({
+          tenantId,
+          phoneId,
+          direction: "in",
+          kind: "interactive",
+          body: "No me escribas",
+          webhookEventId: ev?.id ?? null,
+          createdAt: at(10, 20),
+        });
+        await tx.insert(schema.auditLog).values({
+          tenantId,
+          actorType: "phone",
+          actorId: phoneId,
+          action: "all_off",
+          entity: "phone_number",
+          entityId: phoneId,
+          after: { source: "button", text_id: "E1-d1", text_version: "v1", franja: "E1" },
+          channel: "whatsapp",
+        });
       });
-      await tx.insert(schema.auditLog).values({
-        tenantId,
-        actorType: "phone",
-        actorId: phoneId,
-        action: "all_off",
-        entity: "phone_number",
-        entityId: phoneId,
-        after: { source: "button", text_id: "E1-A", text_version: "v1" },
-        channel: "whatsapp",
+      const s = await withTenant(t.db, tenantId, (tx) =>
+        reengageStats(tx, tenantId, new Date(at(10, 5).getTime() - 30 * DAY), at(11, 0)),
+      );
+      expect(s.e1).toMatchObject({
+        sent: 1,
+        delivered: 1,
+        failed: 0,
+        eligibleNow: 1,
+        monthTemplates: 1,
+        stopFromTemplate: 1,
+        taps: { expense: 0, noSpend: 0, stop: 1 },
       });
+      const c = await withTenant(t.db, tenantId, (tx) =>
+        cadenceStats(tx, tenantId, new Date(at(10, 5).getTime() - 7 * DAY)),
+      );
+      expect(c.byFranja.E1).toEqual({
+        sent: 1,
+        replied2h: 1,
+        kept2h: 0,
+        less: 0,
+        nudgesOff: 0,
+        allOff: 1,
+      });
+      expect(JSON.stringify([s, c])).not.toContain(OWNER.slice(-7));
     });
-    const s = await withTenant(t.db, tenantId, (tx) =>
-      reengageStats(tx, tenantId, new Date(at(10, 5).getTime() - 30 * DAY), at(11, 0)),
-    );
-    expect(s.e1).toMatchObject({
-      sent: 1,
-      delivered: 1,
-      failed: 0,
-      eligibleNow: 1,
-      monthTemplates: 1,
-      stopFromTemplate: 1,
-      taps: { expense: 0, noSpend: 0, stop: 1 },
-    });
-    expect(JSON.stringify(s)).not.toContain(OWNER.slice(-7));
-    // Con los interruptores apagados, la entrega no se guarda (como siempre: solo los fallidos).
-    await saveHabitSettings(t.db, { reengageAsk: false }, "test", at(12, 0));
-    await delivered("wamid.OTHER");
-    expect((await t.db.select().from(schema.webhookEvent)).map((e) => e.eventKey).sort()).toEqual(
-      ["msg:wamid.TAP1", `status:${wa}:delivered`].sort(),
-    );
   });
 
   describe("E2: rotación del mensaje de la noche", () => {

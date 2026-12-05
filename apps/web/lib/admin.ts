@@ -1,9 +1,13 @@
 import "server-only";
 import {
   bookedThisMonth,
+  CADENCE_GUARD_DAYS,
+  type CadenceStats,
+  cadenceStats,
   caracasMonth,
   Decimal,
   founderDiscount,
+  guardPaused,
   type HabitStats,
   type HabitSummary,
   habitStats,
@@ -34,6 +38,7 @@ import {
   type SubscriptionState,
   signupCountsByDay,
   subscriptionState,
+  sumCadenceStats,
   sumCounts,
   summarizeHabits,
   summarizePoints,
@@ -571,21 +576,34 @@ export async function loadReengage(
   skips: Record<string, number>;
   capUsd: number | null;
   rateUsd: number | null;
+  /** Ritmo diario v2 (A-0055): por franja y nivel, 7 días (la ventana de la guardia). */
+  cadence: CadenceStats;
+  /** Franjas que la guardia pausó (todas las cuentas, como el worker). */
+  guardPaused: string[];
 } | null> {
   await requireAdmin();
   const conn = db();
   const since = new Date(now.getTime() - days * 86_400_000);
+  const guardSince = new Date(now.getTime() - CADENCE_GUARD_DAYS * 86_400_000);
   try {
     const list: ReengageStats[] = [];
+    const cadenceList: CadenceStats[] = [];
+    const guardList: CadenceStats[] = [];
     for (const t of tenants) {
+      const c = await withTenant(conn, t.id, (tx) => cadenceStats(tx, t.id, guardSince));
+      guardList.push(c);
       if (t.internal) continue;
+      cadenceList.push(c);
       list.push(await withTenant(conn, t.id, (tx) => reengageStats(tx, t.id, since, now)));
     }
     const cap = await reengageCapState(conn);
+    const guard = sumCadenceStats(guardList);
     return {
       stats: sumReengageStats(list),
       skips: await reengageSkipCounts(conn, businessDateOf(since)),
       ...cap,
+      cadence: sumCadenceStats(cadenceList),
+      guardPaused: (["M", "A", "N", "E1"] as const).filter((f) => guardPaused(guard.byFranja[f])),
     };
   } catch (err) {
     // Sin la migración 0040 la tarjeta no se puede calcular; el resto sigue.

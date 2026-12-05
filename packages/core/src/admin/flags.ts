@@ -21,6 +21,8 @@ export const APPROVALS = {
   "A-0039-T2": { status: "pending", target: "01/12" },
   /** Retención E1–E3 (19/11): pendiente hasta que la apruebe el fundador y la agencia diga «OK <sha>». */
   "A-0051": { status: "pending" },
+  /** Ritmo diario v2 (fundador 04/12): pendiente hasta el «OK <sha>» de la agencia. */
+  "A-0055": { status: "pending" },
 } as const satisfies Record<string, { status: ApprovalStatus; target?: string }>;
 
 export type ApprovalId = keyof typeof APPROVALS;
@@ -38,6 +40,7 @@ export type AdminFlagKey =
   | "reengageAsk"
   | "nightRotation"
   | "reengageTemplate"
+  | "cadence"
   | "inWindow"
   | "template"
   | "viaTemplate";
@@ -136,9 +139,18 @@ export const FLAG_RULES: readonly FlagRule[] = [
     group: "habits",
     section: "Hábito",
     title: "Plantilla de recordatorio (E1)",
-    desc: "La plantilla de marketing a quien dijo «Sí» a E3 y tiene la ventana cerrada, a su hora. Tope mensual en META_REENGAGE_MONTHLY_CAP_USD; sin él no sale ninguna.",
-    needs: ["prefs", "nudge", "reengageAsk"],
+    desc: "Las plantillas de marketing d1, d2 y d3 a quien dijo «Sí» a E3 y tiene la ventana cerrada, a su hora, máximo 3 seguidas. Tope mensual en META_REENGAGE_MONTHLY_CAP_USD; sin él no sale ninguna.",
+    needs: ["prefs", "nudge", "reengageAsk", "cadence"],
     approval: "A-0051",
+  },
+  {
+    key: "cadence",
+    group: "habits",
+    section: "Hábito",
+    title: "Ritmo diario v2",
+    desc: "Hasta 3 mensajes al día mientras te escriben: mañana (08:00), almuerzo (12:30) y noche (20:00), según el nivel de cada teléfono. Reemplaza el mensaje de las 8 pm de siempre.",
+    needs: ["prefs", "nudge", "reengageAsk"],
+    approval: "A-0055",
   },
   {
     key: "xp",

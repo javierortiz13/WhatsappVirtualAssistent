@@ -301,7 +301,7 @@ describe("E3-t: lote único de la pregunta por plantilla", () => {
       ),
     );
     expect(r?.outbound[0]?.body).toBe(
-      "Dale, mañana te recuerdo si no has anotado nada. Para apagarlo: *no me recuerdes*.",
+      "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
     );
     const [p] = await withTenant(t.db, x.tenantId, (tx) =>
       tx.select().from(schema.phoneNumber).where(eq(schema.phoneNumber.id, x.phoneId)),
@@ -315,10 +315,10 @@ describe("E3-t: lote único de la pregunta por plantilla", () => {
       .select({ action: schema.auditLog.action, after: schema.auditLog.after })
       .from(schema.auditLog);
     expect(audits).toEqual([
-      { action: "nudge_opt_in", after: { source: "button", text_id: "E3-t", text_version: "v1" } },
+      { action: "nudge_opt_in", after: { source: "button", text_id: "E3-t", text_version: "v3" } },
       {
         action: "reengage_opt_in",
-        after: { source: "button", text_id: "E3-t", text_version: "v1" },
+        after: { source: "button", text_id: "E3-t", text_version: "v3" },
       },
     ]);
   });

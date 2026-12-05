@@ -27,6 +27,7 @@ export const FIELD: Record<AdminFlagKey, string> = {
   reengageAsk: "reengage_ask",
   nightRotation: "night_rotation",
   reengageTemplate: "reengage_template",
+  cadence: "cadence",
   inWindow: "in_window",
   template: "template",
   viaTemplate: "via_template",

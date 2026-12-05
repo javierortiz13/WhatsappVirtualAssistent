@@ -1,4 +1,4 @@
-import type { ReaskSchedule, ReengageStats } from "@caja/core";
+import type { CadenceStats, ReaskSchedule, ReengageStats } from "@caja/core";
 import { cancelReaskAction, scheduleReaskAction } from "../actions";
 import { Badge, Card, Checks, Facts } from "../ui/bits";
 import { ConfirmButton } from "../ui/confirm";
@@ -75,6 +75,8 @@ export function RetencionCards({
     skips: Record<string, number>;
     capUsd: number | null;
     rateUsd: number | null;
+    cadence?: CadenceStats;
+    guardPaused?: string[];
   } | null;
   reask: ReaskState;
 }) {
@@ -130,6 +132,7 @@ export function RetencionCards({
             ["E3 (primer movimiento)", e3.shown.E3],
             ["E3-n (de noche)", e3.shown["E3-n"]],
             ["E3-r (a quien ya anotó)", e3.shown["E3-r"]],
+            ["E3-reg (al terminar el registro)", e3.shown["E3-reg"]],
             ["«Sí, recuérdame»", e3.yes],
             ["«No, gracias»", e3.no],
             ["Sin respuesta", e3.noAnswer],
@@ -162,7 +165,70 @@ export function RetencionCards({
         <p className="rk-note">Pocos envíos: léelo como dirección, no como ganador.</p>
       </Card>
       <ReaskCard r={reask} stats={e3t} />
+      {data.cadence ? <CadenceCard c={data.cadence} paused={data.guardPaused ?? []} /> : null}
     </div>
+  );
+}
+
+const FRANJA_LABEL: Record<string, string> = {
+  M: "M · mañana",
+  A: "A · almuerzo",
+  N: "N · noche (o el cierre)",
+  E1: "E1 · plantilla d1/d2/d3",
+};
+
+/** Ritmo diario v2 (A-0055): solo conteos de 7 días, por franja y por nivel. */
+function CadenceCard({ c, paused }: { c: CadenceStats; paused: string[] }) {
+  const franjas = ["M", "A", "N", "E1"] as const;
+  return (
+    <Card title="Ritmo diario v2 · por franja · 7 días">
+      <div className="rk-scroll">
+        <table className="rk-table">
+          <thead>
+            <tr>
+              <th scope="col">Franja</th>
+              <th scope="col">Enviados</th>
+              <th scope="col">Respuesta ≤2 h</th>
+              <th scope="col">Día cumplido ≤2 h</th>
+              <th scope="col">«Menos mensajes»</th>
+              <th scope="col">«No me recuerdes»</th>
+              <th scope="col">«No me escribas»</th>
+              <th scope="col">Guardia</th>
+            </tr>
+          </thead>
+          <tbody>
+            {franjas.map((f) => {
+              const s = c.byFranja[f];
+              return (
+                <tr key={f}>
+                  <td>{FRANJA_LABEL[f]}</td>
+                  <td>{s.sent}</td>
+                  <td>{s.replied2h}</td>
+                  <td>{s.kept2h}</td>
+                  <td>{s.less}</td>
+                  <td>{s.nudgesOff}</td>
+                  <td>{s.allOff}</td>
+                  <td>{paused.includes(f) ? <Badge tone="late">Pausada</Badge> : "Activa"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Facts
+        rows={[
+          ["Teléfonos por nivel", null],
+          ["Completo", c.levels.completo],
+          ["Ligero", c.levels.ligero],
+          ["Solo noche", c.levels.solo_noche],
+          ["Apagado", c.levels.apagado],
+        ]}
+      />
+      <p className="rk-note">
+        La guardia pausa una franja sola si («menos mensajes» + «no me recuerdes») pasa de 3 por
+        cada 100 envíos en 7 días, y vuelve cuando baja de ahí.
+      </p>
+    </Card>
   );
 }
 

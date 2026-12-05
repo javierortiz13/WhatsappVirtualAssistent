@@ -26,7 +26,7 @@ export type ReengageStats = {
     /** De las enviadas, las seguidas de un día cumplido (registro o «sin gastos») en 24 h. */
     keptWithin24h: number;
     taps: { expense: number; noSpend: number; stop: number };
-    /** «No me escribas» desde la plantilla (auditoría E1-A). */
+    /** «No me escribas» desde la plantilla (auditoría E1-A, o E1-d1/d2/d3 con A-0055). */
     stopFromTemplate: number;
     /** Corridas que llegaron a 3 plantillas sin respuesta. */
     runsCutAt3: number;
@@ -35,7 +35,8 @@ export type ReengageStats = {
   };
   e2: Record<NightVariant, { sent: number; keptWithin2h: number; nudgeOffs: number }>;
   e3: {
-    shown: { E3: number; "E3-n": number; "E3-r": number };
+    /** E3-reg (A-0055): en el mensaje final del registro (queda en la auditoría). */
+    shown: { E3: number; "E3-n": number; "E3-r": number; "E3-reg": number };
     yes: number;
     no: number;
     /** Teléfonos a los que se les mostró alguna pregunta en una tarjeta y no contestaron. */
@@ -66,7 +67,7 @@ export function emptyReengageStats(): ReengageStats {
     e2: Object.fromEntries(
       NIGHT_VARIANTS.map((v) => [v, { sent: 0, keptWithin2h: 0, nudgeOffs: 0 }]),
     ) as ReengageStats["e2"],
-    e3: { shown: { E3: 0, "E3-n": 0, "E3-r": 0 }, yes: 0, no: 0, noAnswer: 0 },
+    e3: { shown: { E3: 0, "E3-n": 0, "E3-r": 0, "E3-reg": 0 }, yes: 0, no: 0, noAnswer: 0 },
     e3t: { ...emptyTemplate(), yes: 0, no: 0, stop: 0, noAnswer72h: 0 },
   };
 }
@@ -243,11 +244,12 @@ export async function reengageStats(
     .from(a)
     .where(
       sql`${a.tenantId} = ${tenantId} and ${a.createdAt} > ${since.toISOString()}::timestamptz
-          and ${a.action} in ('reengage_opt_in', 'reengage_declined', 'all_off', 'nudge_off')`,
+          and ${a.action} in ('reengage_opt_in', 'reengage_declined', 'all_off', 'nudge_off',
+                              'reengage_ask_shown')`,
     );
   const textId = (x: unknown) => (x as { text_id?: string } | null)?.text_id ?? "";
   out.e1.stopFromTemplate = audits.filter(
-    (x) => x.action === "all_off" && textId(x.after) === "E1-A",
+    (x) => x.action === "all_off" && textId(x.after).startsWith("E1-"),
   ).length;
 
   // ---- E2: por arranque
@@ -287,7 +289,12 @@ export async function reengageStats(
     if (v === "E3" || v === "E3-n" || v === "E3-r") out.e3.shown[v] += 1;
     askPhones.add(o.phoneId);
   }
-  const cardIds = ["E3", "E3-n", "E3-r"];
+  for (const x of audits)
+    if (x.action === "reengage_ask_shown" && textId(x.after) === "E3-reg") {
+      out.e3.shown["E3-reg"] += 1;
+      if (x.phone) askPhones.add(x.phone);
+    }
+  const cardIds = ["E3", "E3-n", "E3-r", "E3-reg"];
   const answered = new Set<string>();
   for (const x of audits) {
     const id = textId(x.after);
@@ -365,7 +372,7 @@ export function sumReengageStats(list: ReengageStats[]): ReengageStats {
     for (const k of ["expense", "noSpend", "stop"] as const) out.e1.taps[k] += s.e1.taps[k];
     for (const v of NIGHT_VARIANTS)
       for (const k of ["sent", "keptWithin2h", "nudgeOffs"] as const) out.e2[v][k] += s.e2[v][k];
-    for (const k of ["E3", "E3-n", "E3-r"] as const) out.e3.shown[k] += s.e3.shown[k];
+    for (const k of ["E3", "E3-n", "E3-r", "E3-reg"] as const) out.e3.shown[k] += s.e3.shown[k];
     for (const k of ["yes", "no", "noAnswer"] as const) out.e3[k] += s.e3[k];
     for (const k of [
       "sent",

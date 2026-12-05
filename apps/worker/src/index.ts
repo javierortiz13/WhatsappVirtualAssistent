@@ -188,6 +188,14 @@ async function main() {
       },
       capUsd: env.META_REENGAGE_MONTHLY_CAP_USD ?? null,
       rateUsd: env.META_MARKETING_RATE_USD,
+      // Ritmo diario v2 (A-0055): E1 d1/d2/d3.
+      cadenceTemplates: {
+        d1: env.META_REENGAGE_TEMPLATE_D1,
+        d2: env.META_REENGAGE_TEMPLATE_D2,
+        d3: env.META_REENGAGE_TEMPLATE_D3,
+        language: env.META_TEMPLATE_LANGUAGE,
+        wabaId: env.META_WABA_ID ?? null,
+      },
     },
     reaskTemplate: env.META_REASK_TEMPLATE
       ? {

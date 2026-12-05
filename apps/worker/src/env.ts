@@ -55,6 +55,13 @@ const Env = z.object({
    * plantilla E1 (el texto dentro de la ventana sí).
    */
   META_REENGAGE_MONTHLY_CAP_USD: z.coerce.number().positive().optional(),
+  /**
+   * Ritmo diario v2 (A-0055): las plantillas E1 de los días 1, 2 y 3 (MARKETING, sin variables).
+   * Sin el interruptor `habits.cadence` no se usan.
+   */
+  META_REENGAGE_TEMPLATE_D1: z.string().min(1).default("rocco_recordatorio_d1"),
+  META_REENGAGE_TEMPLATE_D2: z.string().min(1).default("rocco_recordatorio_d2"),
+  META_REENGAGE_TEMPLATE_D3: z.string().min(1).default("rocco_recordatorio_d3"),
   /** E3-t (A-0053): la plantilla que pregunta (`rocco_pregunta_recordatorio`). Sin ella, no corre. */
   META_REASK_TEMPLATE: z.string().min(1).optional(),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(4),

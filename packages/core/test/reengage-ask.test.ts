@@ -1,15 +1,16 @@
-import { eq, schema, withTenant } from "@caja/db";
+import { eq, schema, sql, withTenant } from "@caja/db";
 import type { ProcessMessageJob } from "@caja/db/queue";
 import { seedTenant } from "@caja/db/seed";
 import { createTestDb } from "@caja/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { LlmClient, LlmResponse } from "../src/agent/llm";
 import { createAgent } from "../src/agent/loop";
-import { addDays, businessDateOf } from "../src/domain/dates";
+import { addDays, asIsoDate, businessDateOf } from "../src/domain/dates";
 import { Decimal } from "../src/domain/money";
 import { ingestWebhook } from "../src/inbox/ingest";
 import { type ProcessDeps, processInbound } from "../src/inbox/process";
 import { saveHabitSettings } from "../src/ledger/habits";
+import { getRateInfo } from "../src/rates/current";
 import { es } from "../src/render/index";
 import { MetaClient } from "../src/whatsapp/client";
 import * as fx from "./fixtures";
@@ -216,14 +217,26 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     (await h.t.db.select({ tc: schema.message.toolCalls }).from(schema.message))
       .flatMap((m) => (m.tc ?? []) as { name: string; args?: Record<string, unknown> }[])
       .filter((c) => c.name === "reengage_ask");
+  const rateInfo = () =>
+    withTenant(h.t.db, h.tenantId, (tx) => getRateInfo(tx, asIsoDate(businessDateOf(new Date()))));
   const consents = () =>
     h.t.db
       .select({ action: schema.auditLog.action, after: schema.auditLog.after })
       .from(schema.auditLog)
       .where(eq(schema.auditLog.entity, "phone_number"));
-  /** El primer movimiento del negocio pasa a `when` (la tarjeta de un gasto no tiene lugar). */
-  const firstMovementAt = (when: Date) =>
-    withTenant(h.t.db, h.tenantId, (tx) => tx.update(schema.movement).set({ createdAt: when }));
+  /**
+   * El primer movimiento del negocio pasa a `when`. Con 5A (v3) la tarjeta del primer gasto ya
+   * lleva la pregunta: se borra lo enviado para probar la variante según `when`.
+   */
+  const firstMovementAt = async (when: Date) => {
+    await withTenant(h.t.db, h.tenantId, async (tx) => {
+      await tx.update(schema.movement).set({ createdAt: when });
+      await tx
+        .update(schema.message)
+        .set({ toolCalls: [] })
+        .where(sql`${schema.message.toolCalls} @> '[{"name":"reengage_ask"}]'::jsonb`);
+    });
+  };
 
   beforeAll(async () => {
     h = await harness();
@@ -253,6 +266,7 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
       reengageOptInAt: null,
       reengageDeclinedAt: null,
       reengageMinute: null,
+      cadenceLevel: null,
     });
     await saveHabitSettings(
       h.t.db,
@@ -263,6 +277,7 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
         streakLine: false,
         reengageAsk: true,
         reengageTemplate: false,
+        cadence: false,
         nightRotation: false,
       },
       "test",
@@ -270,24 +285,35 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     );
   });
 
-  it("la tarjeta del primer gasto (2 botones) no tiene lugar: la pregunta va en la próxima que quepa (≤ 48 h), nunca aparte", async () => {
+  it("5A (v3): la tarjeta del primer gasto lleva E3 con «Sí, recuérdame» de tercer botón, sin «No»; nunca aparte", async () => {
     const before = h.sent.length;
     const card = await h.send("gasté 5$ en café");
-    // Un solo mensaje por turno y sin la pregunta: los dos botones no caben.
+    // Un solo mensaje por turno: «Corregir» · «Deshacer» · «Sí, recuérdame».
     expect(h.sent.length - before).toBe(1);
-    expect(card).not.toContain(E3);
-    expect(h.ids()).toHaveLength(2);
-    expect(await askMarks()).toEqual([]);
-    await firstMovementAt(at(10, 0, -1));
-    const n = h.sent.length;
-    const ex = await h.send("cambié 100 usdt a 205");
-    expect(h.sent.length - n).toBe(1);
-    expect(ex.endsWith(`\n\n${E3}`)).toBe(true);
-    expect(h.ids().slice(-2)).toEqual(["pref:reengage_yes", "pref:reengage_no"]);
-    expect(await askMarks()).toEqual([{ name: "reengage_ask", args: { v: "E3" } }]);
-    // La siguiente ya no la lleva.
+    expect(card.endsWith(`\n\n${E3}`)).toBe(true);
+    expect(h.ids()).toHaveLength(3);
+    expect(h.ids().at(-1)).toBe("pref:reengage_yes");
+    expect(h.ids()).not.toContain("pref:reengage_no");
+    // E3 o E3-n según la hora del gasto (el mismo texto en v3).
+    expect(["E3", "E3-n"]).toContain((await askMarks())[0]?.args?.v);
+    expect(await askMarks()).toHaveLength(1);
+    // La siguiente ya no la lleva, y sin tocar nada no se guarda nada.
     await h.send("cambié 100 usdt a 205");
     expect(await askMarks()).toHaveLength(1);
+    const p = await phone();
+    expect([p.reengageOptInAt, p.reengageDeclinedAt]).toEqual([null, null]);
+    expect(await consents()).toEqual([]);
+  });
+
+  it("E3 en la tarjeta de un cambio (1 botón): solo «Sí, recuérdame» (5A); E3-r también «No, gracias»", async () => {
+    await h.send("gasté 5$ en café");
+    await firstMovementAt(at(10, 0, -1));
+    expect((await h.send("cambié 100 usdt a 205")).endsWith(`\n\n${E3}`)).toBe(true);
+    expect(h.ids().slice(-1)).toEqual(["pref:reengage_yes"]);
+    expect(await askMarks()).toEqual([{ name: "reengage_ask", args: { v: "E3" } }]);
+    await firstMovementAt(at(10, 0, -5));
+    expect((await h.send("cambié 100 usdt a 205")).endsWith(`\n\n${E3R}`)).toBe(true);
+    expect(h.ids().slice(-2)).toEqual(["pref:reengage_yes", "pref:reengage_no"]);
   });
 
   it("primer movimiento de noche (20:26–07:59) → E3-n", async () => {
@@ -323,7 +349,7 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     });
     await h.send("cambié 100 usdt a 205");
     expect(await h.tap("pref:reengage_yes")).toBe(
-      "Dale, mañana te recuerdo si no has anotado nada. Para apagarlo: *no me recuerdes*.",
+      "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
     );
     const p = await phone();
     expect(p.nudgeOptInAt).not.toBeNull();
@@ -333,10 +359,10 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     // 10:07 → 10:05 (5 min hacia abajo).
     expect(p.reengageMinute).toBe(10 * 60 + 5);
     expect(await consents()).toEqual([
-      { action: "nudge_opt_in", after: { source: "button", text_id: "E3", text_version: "v1" } },
+      { action: "nudge_opt_in", after: { source: "button", text_id: "E3", text_version: "v3" } },
       {
         action: "reengage_opt_in",
-        after: { source: "button", text_id: "E3", text_version: "v1" },
+        after: { source: "button", text_id: "E3", text_version: "v3" },
       },
     ]);
     // Otro toque: la misma respuesta, sin otra auditoría.
@@ -362,7 +388,9 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     const p = await phone();
     expect(p.reengageDeclinedAt).not.toBeNull();
     expect([p.reengageOptInAt, p.nudgeOptInAt]).toEqual([null, null]);
-    await firstMovementAt(at(10, 0, -9));
+    await withTenant(h.t.db, h.tenantId, (tx) =>
+      tx.update(schema.movement).set({ createdAt: at(10, 0, -9) }),
+    );
     await h.send("cambié 100 usdt a 205");
     await h.send("cambié 100 usdt a 205");
     expect(await askMarks()).toHaveLength(1);
@@ -417,14 +445,17 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
           status: "ok",
           waMessageId: TEMPLATE_WA,
           createdAt: new Date(Date.now() - 3_600_000),
-          toolCalls: [{ name: "reengage_t", args: { template: "rocco_recordatorio_anotar" } }],
+          toolCalls: [
+            { name: "reengage_t", args: { template: "rocco_recordatorio_d1", d: "d1" } },
+            { name: "cadence", args: { f: "E1", level: "completo", d: "d1" } },
+          ],
         }),
       );
     };
     beforeEach(async () => {
       await saveHabitSettings(
         h.t.db,
-        { reengageTemplate: true, noSpend: false },
+        { reengageTemplate: true, cadence: true, noSpend: false },
         "test",
         new Date(),
       );
@@ -449,7 +480,7 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
       );
     });
 
-    it("«No me escribas» → apaga sin tarjeta (H12), audita E1-A y apaga E1", async () => {
+    it("«No me escribas» de d1 → apaga sin tarjeta (H12), audita E1-d1 (con su franja) y apaga E1", async () => {
       expect(await h.tap("pref:yes:all_off", { context: TEMPLATE_WA })).toBe(
         es.prefAllOffDone().body,
       );
@@ -457,10 +488,13 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
       expect(p.unsolicitedOffAt).not.toBeNull();
       expect(p.reengageOptInAt).toBeNull();
       expect(await consents()).toEqual([
-        { action: "all_off", after: { source: "button", text_id: "E1-A", text_version: "v1" } },
+        {
+          action: "all_off",
+          after: { source: "button", text_id: "E1-d1", text_version: "v1", franja: "E1" },
+        },
         {
           action: "reengage_off",
-          after: { source: "button", text_id: "E1-A", text_version: "v1" },
+          after: { source: "button", text_id: "E1-d1", text_version: "v1" },
         },
       ]);
     });
@@ -473,6 +507,158 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
       const p = await phone();
       expect(p.nudgeOffAt).toBeNull();
       expect(p.reengageOptInAt).toBeNull();
+    });
+  });
+
+  describe("ritmo diario v2 (A-0055): botones y niveles por el chat", () => {
+    beforeEach(() => saveHabitSettings(h.t.db, { cadence: true }, "test", new Date()));
+    const level = async () => (await phone()).cadenceLevel;
+    /** Un toque del ritmo diario hace 1 h (para la franja en la auditoría). */
+    const touched = async (f: string) => {
+      const p = await phone();
+      await withTenant(h.t.db, h.tenantId, (tx) =>
+        tx.insert(schema.message).values({
+          tenantId: h.tenantId,
+          phoneId: p.id,
+          direction: "out",
+          kind: "buttons",
+          body: "x",
+          status: "ok",
+          createdAt: new Date(Date.now() - 3_600_000),
+          toolCalls: [{ name: "cadence", args: { f, level: "completo" } }],
+        }),
+      );
+    };
+
+    it("«menos mensajes» (frase o botón) → ligero; «más mensajes» → completo; auditados con texto, versión y franja", async () => {
+      await touched("M");
+      expect(await h.send("menos mensajes")).toBe(es.cadenceLessDone().body);
+      expect(await level()).toBe("ligero");
+      expect(await h.send("Más mensajes")).toBe(es.cadenceMoreDone().body);
+      expect(await level()).toBe("completo");
+      expect(await h.tap("pref:cadence_less")).toBe(es.cadenceLessDone().body);
+      expect(await level()).toBe("ligero");
+      expect(await consents()).toEqual([
+        {
+          action: "cadence_less",
+          after: {
+            source: "word",
+            text_id: "RD-menos",
+            text_version: "v1",
+            franja: "M",
+            level: "ligero",
+          },
+        },
+        {
+          action: "cadence_more",
+          after: {
+            source: "word",
+            text_id: "RD-mas",
+            text_version: "v1",
+            franja: "M",
+            level: "completo",
+          },
+        },
+        {
+          action: "cadence_less",
+          after: {
+            source: "button",
+            text_id: "RD-menos",
+            text_version: "v1",
+            franja: "M",
+            level: "ligero",
+          },
+        },
+      ]);
+    });
+
+    it("«no me recuerdes» → apagado y borra el «Sí» de E3 (H45 v1.6, con franja); «actívame los avisos» → completo", async () => {
+      await h.t.db.update(schema.phoneNumber).set({
+        nudgeOptInAt: new Date(Date.now() - DAY),
+        reengageOptInAt: new Date(Date.now() - DAY),
+      });
+      await touched("N");
+      const card = await h.send("no me recuerdes");
+      expect(card).toBe(es.prefNudgesOffCard(false, true, true).body);
+      expect(card).toContain("• Los mensajes del día (mañana, almuerzo y noche)");
+      await h.tap("pref:yes:nudges_off");
+      const p = await phone();
+      expect(p.cadenceLevel).toBe("apagado");
+      expect(p.reengageOptInAt).toBeNull();
+      expect((await consents())[0]).toEqual({
+        action: "nudge_off",
+        after: {
+          source: "button",
+          text_id: "H45",
+          text_version: "v1.6",
+          franja: "N",
+          level: "apagado",
+        },
+      });
+      await h.send("actívame los avisos");
+      expect(await level()).toBe("completo");
+      expect((await phone()).reengageOptInAt).toBeNull();
+    });
+
+    it("«más mensajes» con «no me recuerdes» puesto lo vuelve a encender", async () => {
+      await h.t.db
+        .update(schema.phoneNumber)
+        .set({ nudgeOffAt: new Date(), cadenceLevel: "apagado" });
+      expect(await h.send("más mensajes")).toBe(es.cadenceMoreDone().body);
+      const p = await phone();
+      expect([p.cadenceLevel, p.nudgeOffAt]).toEqual(["completo", null]);
+    });
+
+    it("«Nada por ahora» no marca el día; «Ya está» no responde; «Tasa de hoy»; «Mañana lo vemos»", async () => {
+      expect(await h.tap("cad:nada")).toBe(es.cadenceNothing().body);
+      const days = await withTenant(h.t.db, h.tenantId, (tx) =>
+        tx.select().from(schema.noSpendDay),
+      );
+      expect(days).toEqual([]);
+      const n = h.sent.length;
+      await h.tap("cad:ya");
+      expect(h.sent.length).toBe(n);
+      expect(await h.tap("rate:today")).toBe(es.rate(await rateInfo()).body);
+      expect(await h.tap("cad:later")).toBe("Dale, mañana te pregunto 🐾");
+    });
+
+    it("el cajero no cambia niveles", async () => {
+      expect(await h.send("menos mensajes", CASHIER)).toBe(es.prefEmployee(false).body);
+    });
+
+    it("E3-reg: «Sí, dale» del mensaje final del registro se audita como E3-reg (v3)", async () => {
+      const p = await phone();
+      await withTenant(h.t.db, h.tenantId, (tx) =>
+        tx.insert(schema.auditLog).values({
+          tenantId: h.tenantId,
+          actorType: "system",
+          actorId: null,
+          action: "reengage_ask_shown",
+          entity: "phone_number",
+          entityId: p.id,
+          after: { source: "signup", text_id: "E3-reg", text_version: "v3" },
+          channel: "whatsapp",
+        }),
+      );
+      expect(await h.tap("pref:reengage_yes", { context: "wamid.SIGNUP_TOUR" })).toBe(
+        es.reengageYes().body,
+      );
+      expect((await phone()).reengageOptInAt).not.toBeNull();
+      expect((await consents()).filter((c) => c.action === "reengage_opt_in")).toEqual([
+        {
+          action: "reengage_opt_in",
+          after: { source: "button", text_id: "E3-reg", text_version: "v3" },
+        },
+      ]);
+    });
+  });
+
+  describe("sin el ritmo diario v2", () => {
+    it("«menos mensajes» no es de los avisos, y sus botones no hacen nada", async () => {
+      expect(await h.send("menos mensajes")).not.toBe(es.cadenceLessDone().body);
+      expect((await phone()).cadenceLevel).toBeNull();
+      expect(await h.tap("cad:nada")).toBe(es.outOfScope().body);
+      expect(await h.tap("rate:today")).toBe(es.outOfScope().body);
     });
   });
 

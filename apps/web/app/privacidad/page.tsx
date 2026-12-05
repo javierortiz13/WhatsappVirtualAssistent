@@ -81,13 +81,12 @@ export default function Privacidad() {
           máximo y no llega los días que marcas «sin gastos». Si después de 3 avisos seguidos no
           anotas nada, los pausamos 14 días.
         </li>
-        {/* P-2c (retención E1, agencia 19/11, A-0051). */}
+        {/* P-2c v3 (ritmo diario v2, agencia 04/12, A-0055). */}
         <li>
-          Si aceptas que Rocco te recuerde anotar tus gastos (la pregunta «¿Te recuerdo mañana a
-          esta hora?»), también puede escribirte cuando no le hayas escrito en las últimas 24 horas:
-          una vez al día como máximo, a la hora en que sueles anotar, y si pasan 3 días sin
-          respuesta, deja de hacerlo. Lo apagas con «no me recuerdes», «no me escribas» o el botón
-          de ese mensaje.
+          Mientras le escribas a Rocco, te puede escribir hasta 3 veces al día (mañana, almuerzo y
+          noche). Si aceptas sus recordatorios, cuando dejes de escribirle te manda uno al día,
+          máximo 3 días, y para. Lo bajas con «menos mensajes» y lo apagas con «no me recuerdes»,
+          «no me escribas» o el botón de esos mensajes.
         </li>
         {/* P-3 (decisión del fundador 2A, 18/11). */}
         <li>
@@ -134,7 +133,10 @@ export default function Privacidad() {
           Anthropic para interpretar el texto de los mensajes; Deepgram para transcribir notas de
           voz. Estos proveedores no conservan tus datos para entrenar modelos.
         </li>
-        <li>Resend para los correos de acceso al panel.</li>
+        <li>
+          Resend para los correos de acceso al panel y para los avisos de pagos al fundador de Rocco
+          (esos avisos no llevan datos de los clientes).
+        </li>
         <li>
           Sentry para registrar fallas técnicas del servicio (qué falló, dónde y datos técnicos como
           el navegador), nunca el contenido de tus mensajes. Better Stack para vigilar que el

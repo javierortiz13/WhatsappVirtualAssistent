@@ -49,6 +49,13 @@ export const HABIT_FLAGS = [
    * a E3 y tiene la ventana cerrada, con tope mensual. Requiere `reengageAsk`, `nudge` y `prefs`.
    */
   "reengageTemplate",
+  /**
+   * Ritmo diario v2 (agencia 04/12, A-0055): hasta 3 mensajes al día dentro de la ventana (M, A,
+   * N) según el nivel del teléfono, y la plantilla E1 d1/d2/d3 fuera de ella. Requiere
+   * `reengageAsk`, `nudge` y `prefs`. Con él, el mensaje de las 8 pm de siempre no sale: N lo
+   * reemplaza.
+   */
+  "cadence",
 ] as const;
 export type HabitFlag = (typeof HABIT_FLAGS)[number];
 export type HabitSettings = Record<HabitFlag, boolean>;
@@ -67,13 +74,15 @@ export const HABIT_DEFAULTS: HabitSettings = {
   reengageAsk: false,
   nightRotation: false,
   reengageTemplate: false,
+  cadence: false,
 };
 
 /** ¿Corre el recordatorio a su hora (E3)? Con `reengageAsk`, `nudge` y `prefs`. */
 export const reengageOn = (f: HabitSettings): boolean => f.reengageAsk && f.nudge && f.prefs;
-/** ¿Sale la plantilla E1? Además, `reengageTemplate`. */
-export const reengageTemplateOn = (f: HabitSettings): boolean =>
-  reengageOn(f) && f.reengageTemplate;
+/** ¿Corre el ritmo diario v2 (A-0055)? Con `cadence`, `reengageAsk`, `nudge` y `prefs`. */
+export const cadenceOn = (f: HabitSettings): boolean => reengageOn(f) && f.cadence;
+/** ¿Sale la plantilla E1 (d1/d2/d3)? Además, `reengageTemplate` (y el ritmo diario v2). */
+export const reengageTemplateOn = (f: HabitSettings): boolean => cadenceOn(f) && f.reengageTemplate;
 
 /** ¿El mensaje de las 8 pm sale sin que el dueño lo pida (cierre del día)? */
 export const nudgeByDefault = (f: HabitSettings): boolean => f.nudge && f.prefs && f.dailyClose;

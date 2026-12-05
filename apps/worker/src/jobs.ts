@@ -118,6 +118,13 @@ export async function registerJobs(opts: {
     template: { name: string; language: string; wabaId: string | null } | null;
     capUsd: number | null;
     rateUsd: number;
+    cadenceTemplates?: {
+      d1: string;
+      d2: string;
+      d3: string;
+      language: string;
+      wabaId: string | null;
+    } | null;
   } | null;
   /** E3-t (A-0053): la plantilla que pregunta. Sin ella, el lote programado no corre. */
   reaskTemplate?: { name: string; language: string; wabaId: string | null } | null;
@@ -517,12 +524,16 @@ export async function registerJobs(opts: {
         template: opts.reengage?.template ?? null,
         capUsd: opts.reengage?.capUsd ?? null,
         rateUsd: opts.reengage?.rateUsd ?? 0.074,
+        cadenceTemplates: opts.reengage?.cadenceTemplates ?? null,
         onCapReached: (c) => opts.onReengageAlert?.({ kind: "cap_reached", ...c }),
         onHeld: () => opts.onReengageAlert?.({ kind: "held" }),
       });
       // Solo cuentas y códigos: ni números ni textos.
       if (r.text || r.templates || r.held || r.failed || r.paused || r.minutesUpdated)
         log.info(r, "recordatorio a su hora");
+      const c = r.cadence;
+      if (c && (Object.values(c.sent).some(Boolean) || c.held || c.failed || c.paused))
+        log.info(c, "ritmo diario");
     }),
   );
 

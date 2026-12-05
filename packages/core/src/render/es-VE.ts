@@ -5,7 +5,9 @@ import {
   businessDateOf,
   formatShortDate,
   type IsoDate,
+  lastDayOfMonth,
   monthNameEs,
+  weekday,
 } from "../domain/dates";
 import { Decimal, formatMoney, parseVenezuelanAmount, type RateOrigin } from "../domain/money";
 import { type PagoMovilData, splitPagoMovilDest } from "../domain/pago-movil";
@@ -3061,7 +3063,14 @@ export function signupTour(
   hasAccounts = false,
   /** Pidió «no me escribas» durante el registro (US-SR-03): se agrega SR-STOP-DONE. */
   stopped = false,
-): Outbound {
+  /**
+   * Ritmo diario v2 (A-0055), sin «no me escribas»: después de «Arranquemos…», el aviso único
+   * (`notice`) y E3-reg (`ask`, con «Sí, dale» y «No, gracias»). Con E3-reg el mensaje lleva
+   * botones y no pasa de 1.024: si no cabe con el aviso, el aviso queda para el primer toque; si
+   * tampoco cabe E3-reg, sale como antes. `shown` dice lo que de verdad salió.
+   */
+  v2: { notice: boolean; ask: boolean } = { notice: false, ask: false },
+): Outbound & { shown?: { notice: boolean; ask: boolean } } {
   const lines = [
     "Así me usas, como si le escribieras a un pana:",
     "• *Gastos:* _gasté 15$ en champú_, una nota de voz o la foto de la factura",
@@ -3082,7 +3091,25 @@ export function signupTour(
     "Arranquemos: escríbeme tu primer gasto, por ejemplo _gasté 5$ en café_.",
   );
   if (stopped) lines.push("", SIGNUP_STOP_DONE_LINE);
-  return { type: "text", body: lines.join("\n") };
+  const base = lines.join("\n");
+  if (stopped || (!v2.notice && !v2.ask)) return { type: "text", body: base };
+  const ask = REENGAGE_ASK_LINES["E3-reg"];
+  const buttons = [
+    { id: IDS.pref("reengage_yes"), title: "Sí, dale" },
+    { id: IDS.pref("reengage_no"), title: "No, gracias" },
+  ];
+  const tries: { notice: boolean; ask: boolean }[] = [
+    { notice: v2.notice, ask: v2.ask },
+    ...(v2.notice && v2.ask ? [{ notice: false, ask: true }] : []),
+  ];
+  for (const t of tries) {
+    const body = [base, ...(t.notice ? [CADENCE_NOTICE] : []), ...(t.ask ? [ask] : [])].join(
+      "\n\n",
+    );
+    if (!t.ask) return { type: "text", body, shown: t };
+    if (body.length <= LIMIT_BODY) return { type: "buttons", body, buttons, shown: t };
+  }
+  return { type: "text", body: base, shown: { notice: false, ask: false } };
 }
 
 export function signupWeb(dashboardUrl: string): Outbound {
@@ -3477,22 +3504,25 @@ export function withNudgeOffer(card: Outbound): Outbound | null {
   };
 }
 
-// ---------------------------------------------------------------- retención E3 (A-0051)
+// ---------------------------------------------------------------- retención E3 (A-0051), v3 (A-0055)
 
 /**
- * E3, E3-n y E3-r (agencia, retencion-e1-e3-2026-11-19.md §3.1, v1): la pregunta del recordatorio
- * a su hora, como último renglón de una tarjeta guardada, con «Sí, recuérdame» y «No, gracias».
- * Es el consentimiento para la plantilla E1 (fuera de la ventana de 24 h).
+ * E3, E3-n, E3-r y E3-reg v3 (agencia 04/12, ritmo diario v2, A-0055): la pregunta del recordatorio
+ * para cuando no escribe. Es el consentimiento para las plantillas E1 d1/d2/d3 (fuera de la ventana
+ * de 24 h). E3-n = E3 (el ancla de las 19:00 ya no hace falta). E3-reg va en el mensaje final del
+ * registro, con «Sí, dale» y «No, gracias».
  */
+const REENGAGE_ASK_V3 =
+  "¿Y si un día no me escribes? Te mando un recordatorio al día, máximo 3 días, y paro. Lo apagas cuando quieras.";
 export const REENGAGE_ASK_LINES = {
-  /** En la tarjeta del primer movimiento, de 08:00 a 20:25 de Caracas. */
-  E3: "¿Te recuerdo mañana a esta hora? Los días que no anotes nada te escribo una vez, a la hora en que sueles anotar, aunque no me hayas escrito. Si pasan 3 días sin respuesta, paro. Lo apagas cuando quieras.",
-  /** El primer movimiento de 20:26 a 07:59. */
-  "E3-n":
-    "¿Te recuerdo anotar mañana? Los días que no anotes nada te escribo una vez, a eso de las 7 de la noche, aunque no me hayas escrito. Si pasan 3 días sin respuesta, paro. Lo apagas cuando quieras.",
+  /** En la tarjeta del primer movimiento (5A: «Corregir» · «Deshacer» · «Sí, recuérdame»). */
+  E3: REENGAGE_ASK_V3,
+  /** El primer movimiento de noche: el mismo texto (v3). */
+  "E3-n": REENGAGE_ASK_V3,
   /** Una vez, a quien ya anotó antes. */
-  "E3-r":
-    "¿Quieres que también te recuerde los días que no me escribas? Te escribo una vez, a la hora en que sueles anotar, y si pasan 3 días sin respuesta, paro. Lo apagas cuando quieras.",
+  "E3-r": REENGAGE_ASK_V3,
+  /** En el mensaje final del registro. */
+  "E3-reg": REENGAGE_ASK_V3,
 } as const;
 export type ReengageAskId = keyof typeof REENGAGE_ASK_LINES;
 
@@ -3503,21 +3533,25 @@ export const REENGAGE_ASK_BUTTONS = [
 ] as const;
 
 /**
- * La tarjeta guardada con la pregunta E3 (como `withNudgeOffer`): solo si tiene 1 botón o
- * ninguno, para que quepan los dos, y el cuerpo queda en 1.024 o menos. null si no cabe.
+ * La tarjeta guardada con la pregunta E3 v3 (como `withNudgeOffer`). E3 y E3-n (5A, decisión del
+ * 04/12): solo «Sí, recuérdame», como tercer botón («Corregir» · «Deshacer» · «Sí, recuérdame»),
+ * sin «No»: si no toca nada, no se guarda nada. E3-r: también «No, gracias» si cabe. El cuerpo
+ * queda en 1.024 o menos. null si no cabe.
  */
 export function withReengageAsk(card: Outbound, id: ReengageAskId): Outbound | null {
-  if (card.type !== "buttons" || card.buttons.length > 1) return null;
+  if (card.type !== "buttons" || card.buttons.length > 2) return null;
   const body = `${card.body}\n\n${REENGAGE_ASK_LINES[id]}`;
   if (body.length > 1024) return null;
-  return { ...card, body, buttons: [...card.buttons, ...REENGAGE_ASK_BUTTONS] };
+  const [yes, no] = REENGAGE_ASK_BUTTONS;
+  const withNo = id === "E3-r" && card.buttons.length <= 1;
+  return { ...card, body, buttons: [...card.buttons, yes, ...(withNo ? [no] : [])] };
 }
 
-/** E3-sí: la respuesta a «Sí, recuérdame». Es la confirmación del consentimiento: texto, no ✅. */
+/** E3-sí v3: la respuesta a «Sí, recuérdame» (y «Sí, dale»). Confirma el consentimiento: texto. */
 export function reengageYes(): Outbound {
   return {
     type: "text",
-    body: "Dale, mañana te recuerdo si no has anotado nada. Para apagarlo: *no me recuerdes*.",
+    body: "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
   };
 }
 
@@ -3529,21 +3563,187 @@ export function reengageNo(): Outbound {
   };
 }
 
+/** Pie de las plantillas de recordatorio v3 (MARKETING, sin variables). */
+const REENGAGE_TEMPLATE_FOOTER = "Rocco · asistente automático · aceptaste recordatorios";
+
 /**
- * Las dos plantillas de marketing (agencia §1.6 variante A y §7.1), tal cual se cargan en WhatsApp
- * Manager después de la aprobación. El código no las manda como texto: solo su nombre y los
- * payloads de los botones. Están aquí para la revisión del copy y las pruebas.
+ * Las plantillas E1 d1/d2/d3 y E3-t v3 (agencia 04/12, A-0055), tal cual se cargan en WhatsApp
+ * Manager: MARKETING, sin variables. El código no las manda como texto: solo su nombre
+ * (META_REENGAGE_TEMPLATE_D1…D3, META_REASK_TEMPLATE) y los payloads de los botones. Están aquí
+ * para la revisión del copy y las pruebas.
  */
-export const REENGAGE_TEMPLATE_TEXT = {
-  body: "Epa, soy Rocco. ¿Hubo algún gasto hoy? Toca *Anotar gasto* y me lo dices por texto o por audio. Si no hubo nada, toca *Hoy no gasté*.\n\nTe escribo porque me pediste que te recordara. Si prefieres que no, toca *No me escribas*.",
-  footer: "Rocco · asistente automático",
-  buttons: ["Anotar gasto", "Hoy no gasté", "No me escribas"],
+export const REENGAGE_TEMPLATE_TEXTS = {
+  d1: {
+    name: "rocco_recordatorio_d1",
+    body: "Epa, ¿cómo va todo? En cortico: ¿hubo algún gasto hoy? Me lo dices en un audio y yo lo anoto. Si no hubo nada, toca *Hoy no gasté*.",
+    footer: REENGAGE_TEMPLATE_FOOTER,
+    buttons: ["Anotar gasto", "Hoy no gasté", "No me escribas"],
+  },
+  d2: {
+    name: "rocco_recordatorio_d2",
+    body: "Seguimiento rápido 🐾 ¿Quedaron gastos de estos días sin anotar? Mándamelos todos juntos y yo los ordeno. No tiene que ser hoy.",
+    footer: REENGAGE_TEMPLATE_FOOTER,
+    buttons: ["Te los mando", "Mañana lo vemos", "No me escribas"],
+  },
+  d3: {
+    name: "rocco_recordatorio_d3",
+    body: "Hasta aquí te escribo yo, no quiero ser intenso 😄 Cuando quieras retomar, me mandas un gasto y seguimos donde quedamos.",
+    footer: REENGAGE_TEMPLATE_FOOTER,
+    buttons: ["Retomar ahora", "No me escribas"],
+  },
 } as const;
+export type ReengageDay = keyof typeof REENGAGE_TEMPLATE_TEXTS;
 export const REASK_TEMPLATE_TEXT = {
-  body: "Epa, soy Rocco. ¿Quieres que te recuerde anotar tus gastos? Los días que no anotes nada te escribo una vez, a la hora en que sueles anotar, aunque no me hayas escrito. Si pasan 3 días sin respuesta, paro. Lo apagas cuando quieras.",
-  footer: "Rocco · asistente automático",
+  name: "rocco_pregunta_recordatorio",
+  body: "Epa, soy Rocco 🐾 Si un día no me escribes, ¿te mando un recordatorio para anotar tus gastos? Uno al día, máximo 3 días, y paro. Lo apagas cuando quieras.",
+  footer: REENGAGE_TEMPLATE_FOOTER,
   buttons: ["Sí, recuérdame", "No, gracias", "No me escribas"],
 } as const;
+
+/** «Mañana lo vemos» de la plantilla d2. Cuenta como mensaje suyo: la corrida vuelve a empezar. */
+export function reengageLater(): Outbound {
+  return { type: "text", body: "Dale, mañana te pregunto 🐾" };
+}
+
+// ---------------------------------------------------------------- ritmo diario v2 (A-0055)
+
+/**
+ * El ritual del día de M: lun «Lunes de arranque 💪» · mar–jue «¿Cómo va la semana?» · vie
+ * «Viernes de cierre» · sáb «Sábado tranqui» · dom «Domingo de descanso». El 15 y el último día
+ * del mes, «Día de quincena» (gana).
+ */
+export function cadenceRitual(date: IsoDate): string {
+  if (date.slice(8) === "15" || date === lastDayOfMonth(date)) return "Día de quincena";
+  switch (weekday(date)) {
+    case 1:
+      return "Lunes de arranque 💪";
+    case 5:
+      return "Viernes de cierre";
+    case 6:
+      return "Sábado tranqui";
+    case 0:
+      return "Domingo de descanso";
+    default:
+      return "¿Cómo va la semana?";
+  }
+}
+
+/** «, {nombre}» si dio su nombre de pila; si no, nada (se omite junto con su coma). */
+const withName = (name: string | null) => (name ? `, ${name}` : "");
+
+/** «Menos mensajes» (pref:cadence_less): solo en el primer toque del día, al nivel completo. */
+const CADENCE_LESS_BUTTON = { id: IDS.pref("cadence_less"), title: "Menos mensajes" };
+
+/** M (08:00–08:30). */
+export function cadenceMorning(v: {
+  name: string | null;
+  date: IsoDate;
+  lessButton: boolean;
+}): Outbound {
+  return {
+    type: "buttons",
+    body: `¡Buenos días${withName(v.name)}! ${cadenceRitual(v.date)} 🐾 En cortico: si hoy gastas en algo, me lo mandas como te salga y yo lo anoto.`,
+    buttons: [
+      { id: IDS.menuExpense, title: "Anotar gasto" },
+      { id: IDS.rateToday, title: "Tasa de hoy" },
+      ...(v.lessButton ? [CADENCE_LESS_BUTTON] : []),
+    ],
+  };
+}
+
+/** A (12:30–13:30). */
+export function cadenceLunch(v: { name: string | null; lessButton: boolean }): Outbound {
+  return {
+    type: "buttons",
+    body: `¿Qué tal el día${withName(v.name)}? En cortico, 2 cosas: 1) ¿almorzaste en la calle? 2) ¿algún otro gasto en la mañana?`,
+    buttons: [
+      { id: IDS.menuExpense, title: "Te mando audio" },
+      { id: IDS.cadence("nada"), title: "Nada por ahora" },
+      ...(v.lessButton ? [CADENCE_LESS_BUTTON] : []),
+    ],
+  };
+}
+
+/** «Nada por ahora» de A: no marca el día. */
+export function cadenceNothing(): Outbound {
+  return { type: "text", body: "Tranqui. Si sale algo, aquí estoy 🐾" };
+}
+
+/** Una línea de N: descripción, monto y moneda, como en la tarjeta. */
+export type CadenceMoveLine = { description: string; amount: string; currency: "USD" | "VES" };
+
+/** Las líneas de N con movimientos: hasta 3, después «y {n} más». */
+export const CADENCE_MAX_LINES = 3;
+
+/** N (20:00–20:25) con movimientos hoy. */
+export function cadenceNightMoves(v: { moves: CadenceMoveLine[]; lessButton: boolean }): Outbound {
+  const shown = v.moves
+    .slice(0, CADENCE_MAX_LINES)
+    .map((m) => `• ${m.description} · ${formatMoney(m.amount, m.currency)}`);
+  const more = v.moves.length - shown.length;
+  return {
+    type: "buttons",
+    body: [
+      "Fino, queda así hoy:",
+      ...shown,
+      ...(more > 0 ? [`y ${more} más`] : []),
+      "¿Me faltó algo?",
+    ].join("\n"),
+    buttons: [
+      { id: IDS.cadence("ya"), title: "Ya está" },
+      { id: IDS.menuExpense, title: "Me faltó uno" },
+      ...(v.lessButton ? [CADENCE_LESS_BUTTON] : []),
+    ],
+  };
+}
+
+/** N sin movimientos hoy. */
+export function cadenceNightEmpty(v: {
+  name: string | null;
+  date: IsoDate;
+  lessButton: boolean;
+}): Outbound {
+  return {
+    type: "buttons",
+    body: `¿Cómo cerró el día${withName(v.name)}? Si hubo gastos, me los dices al toque. Si no, tranqui: toca *Hoy no gasté* y la racha sigue 🔥`,
+    buttons: [
+      { id: IDS.habitNoSpend(v.date), title: "Hoy no gasté" },
+      { id: IDS.menuExpense, title: "Te digo ahora" },
+      ...(v.lessButton ? [CADENCE_LESS_BUTTON] : []),
+    ],
+  };
+}
+
+/**
+ * El aviso único: una sola vez por teléfono, al final del primer toque después del deploy (dueños
+ * que ya existen) o en el mensaje final del registro (nuevos).
+ */
+export const CADENCE_NOTICE =
+  "Ahora te acompaño más: mientras me escribas, te escribo hasta 3 veces al día (mañana, almuerzo y noche). Si prefieres menos, toca *Menos mensajes*; para apagarlo, escribe *no me recuerdes*.";
+
+/** El toque con el aviso único al final, si cabe (1.024 en un mensaje con botones). */
+export function withCadenceNotice(out: Outbound): Outbound | null {
+  if (out.type !== "text" && out.type !== "buttons") return null;
+  const body = `${out.body}\n\n${CADENCE_NOTICE}`;
+  if (body.length > (out.type === "buttons" ? LIMIT_BODY : 4096)) return null;
+  return { ...out, body } as Outbound;
+}
+
+/** «menos mensajes»: pasa a ligero. */
+export function cadenceLessDone(): Outbound {
+  return {
+    type: "text",
+    body: "Listo, te escribo una sola vez al día, en la noche. Para volver a lo de antes: *más mensajes*.",
+  };
+}
+
+/** «más mensajes»: vuelve a completo. */
+export function cadenceMoreDone(): Outbound {
+  return {
+    type: "text",
+    body: "Dale, vuelvo a acompañarte durante el día: hasta 3 mensajes mientras me escribas.",
+  };
+}
 
 export type NudgeView = {
   /** La racha hasta ayer (hoy todavía no cuenta). Siempre 2 o más. */
@@ -3746,18 +3946,32 @@ export const consentTextVersion = {
   "H14-2": "v1.1",
   "H14e-1": "v1.4",
   "H14e-2": "v1.4",
-  /** v1.5 (retención E1, 19/11): la viñeta «El recordatorio para anotar…». */
-  H45: "v1.5",
+  /**
+   * v1.6 (ritmo diario v2, 04/12): «Los mensajes del día (mañana, almuerzo y noche)» antes de «El
+   * recordatorio para anotar…». v1.5 (retención E1, 19/11): esa última viñeta.
+   */
+  H45: "v1.6",
   "H45-n": "v1.2.1",
-  /** v1.5 (retención E1, 19/11): la misma viñeta. */
-  H46: "v1.5",
-  /** Retención E1–E3 (agencia 19/11, A-0051): la pregunta y la plantilla que la repite (E3-t). */
-  E3: "v1",
-  "E3-n": "v1",
-  "E3-r": "v1",
-  "E3-t": "v1",
-  /** El «No me escribas» de la plantilla E1 (variante A). */
-  "E1-A": "v1",
+  /** v1.6 (ritmo diario v2, 04/12): las mismas viñetas. */
+  H46: "v1.6",
+  /**
+   * Retención E3 v3 (agencia 04/12, A-0055): la pregunta en la tarjeta, en el registro (E3-reg) y
+   * la plantilla que la repite (E3-t).
+   */
+  E3: "v3",
+  "E3-n": "v3",
+  "E3-r": "v3",
+  "E3-reg": "v3",
+  "E3-t": "v3",
+  /** El «No me escribas» de las plantillas E1 d1, d2 y d3 (v3). */
+  "E1-d1": "v1",
+  "E1-d2": "v1",
+  "E1-d3": "v1",
+  /** Ritmo diario v2: «menos mensajes» y «más mensajes» (el texto que confirma el cambio). */
+  "RD-menos": "v1",
+  "RD-mas": "v1",
+  /** El aviso único (una vez por teléfono). */
+  "RD-aviso": "v1",
   /** R-2 d: «ya puedes escribirme» desde un teléfono de empleado. */
   "R-2d": "v1.4",
   /** Recordatorios del registro: «no me escribas» durante el registro (signup-reminders v1.1). */
@@ -3767,17 +3981,25 @@ export type ConsentTextId = keyof typeof consentTextVersion;
 
 /**
  * Lo que H45 y H46 decían antes de E1 (v1.4): con `habits.reengageAsk` apagado se muestra ese
- * texto, y la auditoría guarda esa versión.
+ * texto, y la auditoría guarda esa versión. Con E1 y sin el ritmo diario v2, v1.5.
  */
 const CONSENT_BEFORE_E1: Partial<Record<ConsentTextId, string>> = { H45: "v1.4", H46: "v1.4" };
+const CONSENT_BEFORE_CADENCE: Partial<Record<ConsentTextId, string>> = {
+  H45: "v1.5",
+  H46: "v1.5",
+};
 
-/** La versión del texto que se mostró: la de antes de E1 si `reengageAsk` está apagado. */
-export function consentVersionOf(id: ConsentTextId, reengage: boolean): string {
-  return (reengage ? null : CONSENT_BEFORE_E1[id]) ?? consentTextVersion[id];
+/** La versión del texto que se mostró, según `reengageAsk` y el ritmo diario v2 (`cadence`). */
+export function consentVersionOf(id: ConsentTextId, reengage: boolean, cadence = false): string {
+  if (!reengage) return CONSENT_BEFORE_E1[id] ?? consentTextVersion[id];
+  if (!cadence) return CONSENT_BEFORE_CADENCE[id] ?? consentTextVersion[id];
+  return consentTextVersion[id];
 }
 
 /** H45, H46 (v1.5): la viñeta nueva, después de «• El mensaje de la noche». */
 const REENGAGE_BULLET = "• El recordatorio para anotar, aunque no me hayas escrito";
+/** H45, H46 (v1.6): antes de la de E1. */
+const CADENCE_BULLET = "• Los mensajes del día (mañana, almuerzo y noche)";
 
 /** Línea R-2 a: cuenta suspendida o sin mensajes; el cambio se guarda, pero los avisos no salen. */
 const PREFS_HELD_LINE =
@@ -3793,7 +4015,11 @@ const prefButtons = (target: "nudges_off" | "all_off") => [
  * H45 (y H45-n, quien nunca aceptó el aviso de las 8 pm): «no me recuerdes». Desde que sale,
  * no se mandan hasta que conteste (D10).
  */
-export function prefNudgesOffCard(neverOptedIn: boolean, reengage = false): Outbound {
+export function prefNudgesOffCard(
+  neverOptedIn: boolean,
+  reengage = false,
+  cadence = false,
+): Outbound {
   const tail =
     "Hasta que me contestes, no te los mando. Los recordatorios que pidas te siguen llegando a su hora o cuando me escribas.";
   return {
@@ -3803,6 +4029,7 @@ export function prefNudgesOffCard(neverOptedIn: boolean, reengage = false): Outb
       : [
           "¿Apago estos avisos?",
           "• El mensaje de la noche",
+          ...(reengage && cadence ? [CADENCE_BULLET] : []),
           ...(reengage ? [REENGAGE_BULLET] : []),
           "• Los avisos adelantados de tus recordatorios",
           tail,
@@ -3812,12 +4039,13 @@ export function prefNudgesOffCard(neverOptedIn: boolean, reengage = false): Outb
 }
 
 /** H46: «no me escribas», «stop», «baja»… (v1.5 con `reengageAsk`: la viñeta de E1). */
-export function prefAllOffCard(reengage = false): Outbound {
+export function prefAllOffCard(reengage = false, cadence = false): Outbound {
   return {
     type: "buttons",
     body: [
       "¿Apago los mensajes que te mando por mi cuenta?",
       "• El mensaje de la noche",
+      ...(reengage && cadence ? [CADENCE_BULLET] : []),
       ...(reengage ? [REENGAGE_BULLET] : []),
       "• Los avisos de tus recordatorios",
       "• Los mensajes sobre tu prueba",

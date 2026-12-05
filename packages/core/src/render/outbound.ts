@@ -68,7 +68,16 @@ export const IDS = {
   habitNoSpend: (date: string) => `habit:nospend:${date}`,
   /** Botones del cierre del día de las 8 pm: «Eso es todo» y «Anotar algo más». */
   habitClose: (action: "done" | "more", date: string) => `habit:close:${action}:${date}`,
+  /** Ritmo diario v2 (A-0055): «Tasa de hoy» de M (la misma respuesta que «tasa»). */
+  rateToday: "rate:today",
+  /**
+   * Ritmo diario v2: «Nada por ahora» de A, «Ya está» de N y «Mañana lo vemos» de la plantilla d2.
+   */
+  cadence: (action: CadenceAction) => `cad:${action}`,
 } as const;
+
+export const CADENCE_ACTIONS = ["nada", "ya", "later"] as const;
+export type CadenceAction = (typeof CADENCE_ACTIONS)[number];
 
 export const REMINDER_ACTIONS = ["done", "snooze", "del", "fix", "open"] as const;
 export type ReminderAction = (typeof REMINDER_ACTIONS)[number];
@@ -93,6 +102,8 @@ export const PREF_VALUES = [
    */
   "reengage_yes",
   "reengage_no",
+  /** Ritmo diario v2 (A-0055): «Menos mensajes» (pasa a ligero). */
+  "cadence_less",
 ] as const;
 export type PrefValue = (typeof PREF_VALUES)[number];
 
@@ -133,6 +144,8 @@ export type ParsedReplyId =
   | { kind: "reminder_list" }
   | { kind: "habit_nospend"; date: string }
   | { kind: "habit_close"; action: "done" | "more"; date: string }
+  | { kind: "rate_today" }
+  | { kind: "cadence"; action: CadenceAction }
   /** P4 (US-424): botones de «mis puntos». */
   | { kind: "points"; action: "how" | "levels" | "invite" }
   | { kind: "unknown"; raw: string };
@@ -221,6 +234,13 @@ export function parseReplyId(raw: string): ParsedReplyId {
     case "pts":
       if (value === "how" || value === "levels" || value === "invite")
         return { kind: "points", action: value };
+      break;
+    case "rate":
+      if (value === "today") return { kind: "rate_today" };
+      break;
+    case "cad":
+      if ((CADENCE_ACTIONS as readonly string[]).includes(value))
+        return { kind: "cadence", action: value as CadenceAction };
       break;
     case "pref":
       if ((PREF_VALUES as readonly string[]).includes(value))

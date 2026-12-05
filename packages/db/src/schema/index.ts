@@ -215,6 +215,10 @@ export const phoneNumber = app.table(
     reengageDeclinedAt: timestamp("reengage_declined_at", { withTimezone: true }),
     /** Minutos desde la medianoche de Caracas. */
     reengageMinute: integer("reengage_minute"),
+    /**
+     * Ritmo diario v2 (0040, A-0055): completo | ligero | solo_noche | apagado. NULL = completo.
+     */
+    cadenceLevel: text("cadence_level"),
     ...timestamps,
   },
   (t) => [

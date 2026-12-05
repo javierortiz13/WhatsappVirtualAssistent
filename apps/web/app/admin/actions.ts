@@ -94,6 +94,7 @@ async function currentFlags(): Promise<FlagState> {
     reengageAsk: h.reengageAsk,
     nightRotation: h.nightRotation,
     reengageTemplate: h.reengageTemplate,
+    cadence: h.cadence,
     inWindow: r.inWindow,
     template: r.template,
     viaTemplate: r.inWindowVia === "template",
@@ -468,6 +469,8 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
   const reengageAsk = formData.get("reengage_ask") === "on";
   const nightRotation = formData.get("night_rotation") === "on";
   const reengageTemplate = formData.get("reengage_template") === "on";
+  // Ritmo diario v2 (A-0055).
+  const cadence = formData.get("cadence") === "on";
   // Avisos va primero (PRD hábitos §6) y no se apaga; el mensaje para todos va con el aviso de
   // las 8 pm; encender uno con aprobación pide su código exacto (rediseño 08/11, `admin/flags`).
   const flagsBefore = await currentFlags();
@@ -484,6 +487,7 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
       reengageAsk,
       nightRotation,
       reengageTemplate,
+      cadence,
     },
     approvalCode(formData),
   );
@@ -511,6 +515,7 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
         reengageAsk,
         nightRotation,
         reengageTemplate,
+        cadence,
       },
       admin.email,
       new Date(),

@@ -17,8 +17,18 @@ import { serviceWindow } from "./window";
  * - `reengage_t` (retención E1, A-0051): la plantilla de marketing a su hora. No exige la ventana
  *   (como `reminder_d`); solo al dueño, nunca a una cuenta «interna», y solo con el «Sí» de E3
  *   (`reengage_opt_in_at`): el H8 solo no alcanza. La frenan la pausa y «no me recuerdes».
+ * - `cadence` (ritmo diario v2, A-0055): M, A y N dentro de la ventana. Solo al dueño, nunca a una
+ *   cuenta «interna»; no pide aceptar (sin respuesta es completo dentro de la ventana). La puerta
+ *   revisa ventana, horario, apagados (también pendientes), pausa y fallos; el tope de 3 al día,
+ *   las 3 h entre toques y el resto de las reglas las lleva la cola (`cadence.ts`).
  */
-export type UnsolicitedKind = "nudge" | "reminder_a" | "reminder_b" | "reminder_d" | "reengage_t";
+export type UnsolicitedKind =
+  | "nudge"
+  | "reminder_a"
+  | "reminder_b"
+  | "reminder_d"
+  | "reengage_t"
+  | "cadence";
 
 export type GateDeny =
   | "window_closed"
@@ -53,6 +63,8 @@ export const SLOT_MARKS = [
   /** Retención E1: la plantilla a su hora; E3-t: la plantilla que pregunta (una vez). */
   "reengage_t",
   "reengage_ask_t",
+  /** Ritmo diario v2 (A-0055): M, A, N, el cierre que reemplaza a N y E1 d1/d2/d3. */
+  "cadence",
 ] as const;
 const LIFECYCLE_MARKS = ["lifecycle_survey", "lifecycle_value", "lifecycle_trial_end"] as const;
 
@@ -181,7 +193,7 @@ export async function takeUnsolicitedSlot(tx: Tx, g: GateInput): Promise<GateRes
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${g.phoneId}))`);
   const deny = (reason: GateDeny): GateResult => ({ allow: false, reason });
   if (g.tenantBlocked) return deny("tenant_blocked");
-  if (g.kind === "reengage_t") {
+  if (g.kind === "reengage_t" || g.kind === "cadence") {
     const [p] = await tx
       .select({ role: schema.phoneNumber.role, status: schema.phoneNumber.status })
       .from(schema.phoneNumber)
@@ -212,6 +224,11 @@ export async function takeUnsolicitedSlot(tx: Tx, g: GateInput): Promise<GateRes
   if (g.kind === "nudge") {
     if (!s.nudgeOptInAt && !g.nudgeByDefault) return deny("not_opted_in");
     if (s.nudgePausedUntil && s.nudgePausedUntil.getTime() > g.now.getTime()) return deny("paused");
+  }
+  if (g.kind === "cadence") {
+    if (s.nudgePausedUntil && s.nudgePausedUntil.getTime() > g.now.getTime()) return deny("paused");
+    if (await failedRecently(tx, g.phoneId, g.now)) return deny("failed_recent");
+    return { allow: true };
   }
   if (g.kind === "reengage_t") {
     // H8 («Avísame en la noche») solo cubre la ventana de 24 h: hace falta el «Sí» de E3.

@@ -94,6 +94,7 @@ import {
   amendMovement,
   applyBsChoice,
   awaitsBsChoice,
+  cadenceOn,
   categoryExamples,
   createExpense,
   createIncomeDayTotal,
@@ -2734,6 +2735,19 @@ async function routeInteractive(
       // Botones de «mis puntos» (US-424); «Invitar a alguien» con `referrals` (P4-B).
       const r = await pointsReply(tx, pointsCtx(deps, ctx), parsed.action, "button");
       return r ? { ...none(r.outbound), toolCalls: r.toolCalls } : none([es.outOfScope()]);
+    }
+    case "rate_today":
+    case "cadence": {
+      // Ritmo diario v2 (A-0055): «Tasa de hoy» de M (la misma lectura que «tasa»), «Nada por
+      // ahora» de A (no marca el día), «Ya está» de N (cierra, sin otra respuesta) y «Mañana lo
+      // vemos» de la plantilla d2 (es un mensaje suyo: la corrida vuelve a empezar).
+      if (!cadenceOn(await habitSettings(tx))) return none([es.outOfScope()]);
+      if (parsed.kind === "rate_today") return none([es.rate(await getRateInfo(tx, ctx.today))]);
+      if (ctx.role !== "owner") return none([es.outOfScope()]);
+      const marks = [{ name: "cadence_tap", args: { action: parsed.action } }];
+      if (parsed.action === "nada") return { ...none([es.cadenceNothing()]), toolCalls: marks };
+      if (parsed.action === "later") return { ...none([es.reengageLater()]), toolCalls: marks };
+      return { ...none([]), toolCalls: marks };
     }
     case "signup":
       // Un toque viejo del recordatorio del registro, ya con cuenta (US-SR-04): el menú.

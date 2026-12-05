@@ -80,7 +80,9 @@ export async function trialSpend(
     await tx.execute(sql`
       select coalesce(sum(${m.costUsd}), 0)::text as ai,
              count(*) filter (where ${m.direction} = 'out' and ${m.kind} <> 'reaction'
-                              and ${m.status} <> 'failed') as replies,
+                              and ${m.status} <> 'failed'
+                              and not coalesce(${m.toolCalls} @> '[{"name":"cadence"}]'::jsonb,
+                                               false)) as replies,
              count(*) filter (where ${m.direction} = 'in' and ${m.kind} = 'audio') as voice,
              count(*) filter (where ${m.direction} = 'in'
                               and ${m.kind} not in ('interactive', 'reaction')) as inbound

@@ -8,6 +8,7 @@ import { createAgent } from "../src/agent/loop";
 import { Decimal } from "../src/domain/money";
 import { ingestWebhook } from "../src/inbox/ingest";
 import { type ProcessDeps, processInbound } from "../src/inbox/process";
+import { saveHabitSettings } from "../src/ledger/habits";
 import {
   cleanProfileName,
   createDashboardLink,
@@ -615,6 +616,53 @@ describe("registro por WhatsApp de punta a punta", () => {
       defaultExpenseCurrency: "VES",
     });
   });
+  it("ritmo diario v2 (A-0055): el mensaje final lleva el aviso único y E3-reg con «Sí, dale» · «No, gracias», auditados", async () => {
+    const flags = (on: boolean) =>
+      saveHabitSettings(
+        t.db,
+        { prefs: on, nudge: on, reengageAsk: on, cadence: on },
+        "test",
+        clock,
+      );
+    await flags(true);
+    try {
+      const e164 = await park("budget", withCats(PERSONAL));
+      await tap(e164, "signup:bud:skip", "Ahora no");
+      const last = lastFor(e164);
+      expect(textOf(last)).toContain(
+        `Arranquemos: escríbeme tu primer gasto, por ejemplo _gasté 5$ en café_.\n\n${es.CADENCE_NOTICE}\n\n${es.REENGAGE_ASK_LINES["E3-reg"]}`,
+      );
+      expect(idsOf(last)).toEqual(["pref:reengage_yes", "pref:reengage_no"]);
+      const [phone] = await t.db
+        .select({ id: schema.phoneNumber.id, tenantId: schema.phoneNumber.tenantId })
+        .from(schema.phoneNumber)
+        .where(eq(schema.phoneNumber.e164, e164));
+      const audits = await withTenant(t.db, phone?.tenantId as string, (tx) =>
+        tx
+          .select({ action: schema.auditLog.action, after: schema.auditLog.after })
+          .from(schema.auditLog)
+          .where(eq(schema.auditLog.entityId, phone?.id as string)),
+      );
+      expect(audits).toEqual([
+        {
+          action: "cadence_notice",
+          after: { source: "signup", text_id: "RD-aviso", text_version: "v1" },
+        },
+        {
+          action: "reengage_ask_shown",
+          after: { source: "signup", text_id: "E3-reg", text_version: "v3" },
+        },
+      ]);
+    } finally {
+      await flags(false);
+    }
+    // Sin el ritmo diario, el mensaje final de siempre (texto).
+    const e2 = await park("budget", withCats(PERSONAL));
+    await tap(e2, "signup:bud:skip", "Ahora no");
+    expect(lastFor(e2)?.body.type).toBe("text");
+    expect(textOf(lastFor(e2))).not.toContain(es.CADENCE_NOTICE);
+  });
+
   it('fila vieja en cuentas: «hola» → regreso (1 paso) y presupuesto, sin cuenta "Hola"', async () => {
     const n = await park("accounts", withCats(PERSONAL), 1);
     await say(n, "hola");

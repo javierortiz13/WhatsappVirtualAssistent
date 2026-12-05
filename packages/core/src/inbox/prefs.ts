@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, schema, sql, type Tx } from "@caja/db";
-import { habitSettings, nudgeByDefault, reengageOn } from "../ledger/habits";
+import { cadenceOn, habitSettings, nudgeByDefault, reengageOn } from "../ledger/habits";
 import {
   type ConsentTextId,
   consentTextVersion,
@@ -22,7 +22,16 @@ import { USUAL_DEFAULT, usualMinute } from "./usual-hour";
  *   que escribió.
  */
 
-export type PrefIntent = "nudges_off" | "all_off" | "nudges_on" | "all_on" | "both_on" | "status";
+export type PrefIntent =
+  | "nudges_off"
+  | "all_off"
+  | "nudges_on"
+  | "all_on"
+  | "both_on"
+  | "status"
+  /** Ritmo diario v2 (A-0055): «menos mensajes» → ligero; «más mensajes» → completo. */
+  | "cadence_less"
+  | "cadence_more";
 
 const PHRASES: Record<PrefIntent, string[]> = {
   nudges_off: [
@@ -81,6 +90,15 @@ const PHRASES: Record<PrefIntent, string[]> = {
   all_on: ["ya puedes escribirme", "puedes escribirme", "activa los mensajes"],
   both_on: ["activame los avisos", "activa los avisos", "enciende los avisos", "quiero los avisos"],
   status: ["mis avisos", "avisos", "notificaciones", "mis notificaciones"],
+  // Solo con `habits.cadence`: sin él, estas frases siguen como un mensaje cualquiera.
+  cadence_less: [
+    "menos mensajes",
+    "quiero menos mensajes",
+    "mandame menos mensajes",
+    "escribeme menos",
+    "manda menos mensajes",
+  ],
+  cadence_more: ["mas mensajes", "quiero mas mensajes", "mandame mas mensajes", "escribeme mas"],
 };
 
 /** Sin tildes, en minúsculas, sin puntuación y con un solo espacio. */
@@ -100,11 +118,16 @@ const BY_PHRASE = new Map<string, PrefIntent>(
   ),
 );
 
-/** La intención de todo el mensaje, o null. «para la luz 20$» no es «para». */
-export function classifyPref(text: string): PrefIntent | null {
+/**
+ * La intención de todo el mensaje, o null. «para la luz 20$» no es «para». «menos mensajes» y
+ * «más mensajes» solo con `cadence` (el ritmo diario v2): sin él, como antes.
+ */
+export function classifyPref(text: string, cadence = false): PrefIntent | null {
   // G1-8: «no me escribas más, por favor» es lo mismo que «no me escribas más».
   const t = normalize(text).replace(/\s+(por favor|porfa|porfavor|gracias)$/, "");
-  return BY_PHRASE.get(t) ?? null;
+  const intent = BY_PHRASE.get(t) ?? null;
+  if (!cadence && (intent === "cadence_less" || intent === "cadence_more")) return null;
+  return intent;
 }
 
 export const NO_CONTACT_TAG = "no-contactar";
@@ -120,7 +143,26 @@ export type PrefState = {
   /** Retención E3 (0040): «Sí, recuérdame» (consentimiento de la plantilla E1) o «No, gracias». */
   reengageOptInAt: Date | null;
   reengageDeclinedAt: Date | null;
+  /** Ritmo diario v2 (0040): null = completo (sin respuesta). */
+  cadenceLevel: CadenceLevel | null;
 };
+
+/** Niveles del ritmo diario v2 (A-0055). */
+export const CADENCE_LEVELS = ["completo", "ligero", "solo_noche", "apagado"] as const;
+export type CadenceLevel = (typeof CADENCE_LEVELS)[number];
+const asLevel = (v: string | null | undefined): CadenceLevel | null =>
+  (CADENCE_LEVELS as readonly string[]).includes(v ?? "") ? (v as CadenceLevel) : null;
+
+/**
+ * El nivel que vale para los envíos: «no me recuerdes» (`nudge_off_at`) es apagado aunque la
+ * columna diga otra cosa; sin respuesta, completo.
+ */
+export function effectiveLevel(s: {
+  nudgeOffAt: Date | null;
+  cadenceLevel: CadenceLevel | null;
+}): CadenceLevel {
+  return s.nudgeOffAt ? "apagado" : (s.cadenceLevel ?? "completo");
+}
 
 /**
  * Con el mensaje de las 8 pm para todos (`habits.dailyClose`) y 1B (05/11), quien nunca lo aceptó
@@ -164,6 +206,7 @@ export async function prefState(tx: Tx, phoneId: string, tenantId: string): Prom
       prefPending: schema.phoneNumber.prefPending,
       reengageOptInAt: schema.phoneNumber.reengageOptInAt,
       reengageDeclinedAt: schema.phoneNumber.reengageDeclinedAt,
+      cadenceLevel: schema.phoneNumber.cadenceLevel,
     })
     .from(schema.phoneNumber)
     .where(eq(schema.phoneNumber.id, phoneId));
@@ -181,6 +224,7 @@ export async function prefState(tx: Tx, phoneId: string, tenantId: string): Prom
     tagged: (t?.tags ?? []).some((g) => g.trim().toLowerCase() === NO_CONTACT_TAG),
     reengageOptInAt: p?.reengageOptInAt ?? null,
     reengageDeclinedAt: p?.reengageDeclinedAt ?? null,
+    cadenceLevel: asLevel(p?.cadenceLevel),
   };
 }
 
@@ -217,6 +261,7 @@ type PhoneChange = Partial<{
   reengageOptInAt: Date | null;
   reengageDeclinedAt: Date | null;
   reengageMinute: number | null;
+  cadenceLevel: CadenceLevel | null;
 }>;
 
 async function setPhone(tx: Tx, phoneId: string, change: PhoneChange): Promise<void> {
@@ -230,11 +275,20 @@ type ConsentAction =
   | "all_on"
   | "reengage_opt_in"
   | "reengage_declined"
-  | "reengage_off";
+  | "reengage_off"
+  | "cadence_less"
+  | "cadence_more";
 
 /**
- * Consentimiento (US-201, F2-4): qué texto vio y su versión. Nunca lo que escribió. `reengage`:
- * `habits.reengageAsk` encendido (H45 y H46 llevan la viñeta de E1 y su versión nueva).
+ * Qué textos vio: `false` (sin retención), `"e1"` (`reengageAsk`: H45 y H46 con la viñeta de E1)
+ * o `"cadence"` (además el ritmo diario v2: H45 y H46 v1.6).
+ */
+type TextSet = false | "e1" | "cadence";
+
+/**
+ * Consentimiento (US-201, F2-4): qué texto vio y su versión. Nunca lo que escribió. `set`: qué
+ * textos estaban encendidos (H45 y H46 cambian con E1 y con el ritmo diario v2). `extra`: con el
+ * ritmo diario, la franja del último toque de las 24 h anteriores (la guardia de A-0055) y el nivel.
  */
 async function audit(
   tx: Tx,
@@ -242,7 +296,8 @@ async function audit(
   action: ConsentAction,
   textId: ConsentTextId,
   source: "word" | "button",
-  reengage = false,
+  set: TextSet = false,
+  extra: Record<string, string> = {},
 ): Promise<void> {
   await tx.insert(schema.auditLog).values({
     tenantId: c.tenantId,
@@ -251,9 +306,54 @@ async function audit(
     action,
     entity: "phone_number",
     entityId: c.phoneId,
-    after: { source, text_id: textId, text_version: consentVersionOf(textId, reengage) },
+    after: {
+      source,
+      text_id: textId,
+      text_version: consentVersionOf(textId, Boolean(set), set === "cadence"),
+      ...extra,
+    },
     channel: "whatsapp",
   });
+}
+
+/** Marca de los toques del ritmo diario v2: `{ f: "M" | "A" | "N" | "E1", … }`. */
+export const CADENCE_MARK = "cadence";
+/** Marca del aviso único (una vez por teléfono: en un toque o en el registro). */
+export const CADENCE_NOTICE_MARK = "cadence_notice";
+export type Franja = "M" | "A" | "N" | "E1";
+export const FRANJAS: readonly Franja[] = ["M", "A", "N", "E1"];
+
+/**
+ * La franja del último toque del ritmo diario en las 24 h anteriores, o null. Con ella se cuentan
+ * «no me recuerdes», «menos mensajes» y «no me escribas» por franja (la guardia y /admin).
+ */
+export async function lastFranja(tx: Tx, phoneId: string, now: Date): Promise<Franja | null> {
+  const m = schema.message;
+  const [last] = await tx
+    .select({ toolCalls: m.toolCalls, at: m.createdAt })
+    .from(m)
+    .where(
+      and(
+        eq(m.phoneId, phoneId),
+        eq(m.direction, "out"),
+        sql`${m.createdAt} > ${new Date(now.getTime() - 86_400_000)}`,
+        sql`${m.createdAt} <= ${now}`,
+        sql`${m.toolCalls} @> ${JSON.stringify([{ name: CADENCE_MARK }])}::jsonb`,
+      ),
+    )
+    .orderBy(desc(m.createdAt))
+    .limit(1);
+  const f = ((last?.toolCalls ?? []) as { name?: string; args?: { f?: string } }[]).find(
+    (x) => x.name === CADENCE_MARK,
+  )?.args?.f;
+  return FRANJAS.includes(f as Franja) ? (f as Franja) : null;
+}
+
+/** `{ franja }` para la auditoría, solo con el ritmo diario v2 y un toque en las 24 h. */
+async function franjaOf(tx: Tx, c: PrefCtx, set: TextSet): Promise<Record<string, string>> {
+  if (set !== "cadence") return {};
+  const f = await lastFranja(tx, c.phoneId, c.now);
+  return f ? { franja: f } : {};
 }
 
 /** Marcas de lo que pregunta E3 en una tarjeta (E3, E3-n, E3-r) y de la plantilla E3-t. */
@@ -262,7 +362,7 @@ export const REASK_TEMPLATE_MARK = "reengage_ask_t";
 /** Marca de la plantilla E1. */
 export const REENGAGE_TEMPLATE_MARK = "reengage_t";
 
-type MarkCall = { name?: string; args?: { v?: string } };
+type MarkCall = { name?: string; args?: { v?: string; d?: string } };
 
 /**
  * El mensaje de Rocco al que responde este toque, si es suyo y lleva una de las marcas de E1/E3:
@@ -272,7 +372,7 @@ async function repliedMark(
   tx: Tx,
   phoneId: string,
   replyTo: string | null | undefined,
-): Promise<{ name: string; v?: string } | null> {
+): Promise<{ name: string; v?: string; d?: string } | null> {
   if (!replyTo) return null;
   const [m] = await tx
     .select({ toolCalls: schema.message.toolCalls })
@@ -292,13 +392,19 @@ async function repliedMark(
       x.name === REASK_TEMPLATE_MARK ||
       x.name === REENGAGE_TEMPLATE_MARK,
   );
-  return hit?.name ? { name: hit.name, ...(hit.args?.v ? { v: hit.args.v } : {}) } : null;
+  return hit?.name
+    ? {
+        name: hit.name,
+        ...(hit.args?.v ? { v: hit.args.v } : {}),
+        ...(hit.args?.d ? { d: hit.args.d } : {}),
+      }
+    : null;
 }
 
-const ASK_IDS: readonly string[] = ["E3", "E3-n", "E3-r"];
+const ASK_IDS: readonly string[] = ["E3", "E3-n", "E3-r", "E3-reg"];
 
 /**
- * El texto de la pregunta que contesta este «Sí» o «No» (E3, E3-n, E3-r o E3-t): el del mensaje
+ * El texto de la pregunta que contesta este «Sí» o «No» (E3, E3-n, E3-r, E3-reg o E3-t): el del mensaje
  * al que responde y, si no viene el contexto, la última pregunta que se le mostró. null si nunca
  * se le preguntó (un toque sin pregunta no enciende nada).
  */
@@ -309,7 +415,7 @@ async function askedText(tx: Tx, c: PrefCtx): Promise<(ReengageAskId | "E3-t") |
     return replied.v as ReengageAskId;
   const m = schema.message;
   const [last] = await tx
-    .select({ toolCalls: m.toolCalls })
+    .select({ toolCalls: m.toolCalls, at: m.createdAt })
     .from(m)
     .where(
       and(
@@ -321,6 +427,21 @@ async function askedText(tx: Tx, c: PrefCtx): Promise<(ReengageAskId | "E3-t") |
     )
     .orderBy(desc(m.createdAt))
     .limit(1);
+  // E3-reg: el mensaje final del registro no va a `message`; queda en `audit_log`.
+  const a = schema.auditLog;
+  const [reg] = await tx
+    .select({ at: a.createdAt })
+    .from(a)
+    .where(
+      and(
+        eq(a.entityId, c.phoneId),
+        eq(a.action, "reengage_ask_shown"),
+        sql`${a.after}->>'text_id' = 'E3-reg'`,
+      ),
+    )
+    .orderBy(desc(a.createdAt))
+    .limit(1);
+  if (reg && (!last || reg.at.getTime() >= last.at.getTime())) return "E3-reg";
   const calls = (Array.isArray(last?.toolCalls) ? last.toolCalls : []) as MarkCall[];
   if (calls.some((x) => x.name === REASK_TEMPLATE_MARK)) return "E3-t";
   const v = calls.find((x) => x.name === REENGAGE_ASK_MARK)?.args?.v ?? "";
@@ -333,10 +454,10 @@ const wider = (
   b: "nudges_off" | "all_off",
 ): "nudges_off" | "all_off" => (a === "all_off" || b === "all_off" ? "all_off" : "nudges_off");
 
-function card(target: "nudges_off" | "all_off", s: PrefState, reengage = false): Outbound {
+function card(target: "nudges_off" | "all_off", s: PrefState, set: TextSet = false): Outbound {
   return target === "all_off"
-    ? es.prefAllOffCard(reengage)
-    : es.prefNudgesOffCard(!s.nudgeOptInAt, reengage);
+    ? es.prefAllOffCard(Boolean(set), set === "cadence")
+    : es.prefNudgesOffCard(!s.nudgeOptInAt, Boolean(set), set === "cadence");
 }
 
 /** Muestra la tarjeta y deja el apagado pendiente (D10): desde ya no se manda lo que apagaría. */
@@ -345,13 +466,13 @@ async function ask(
   c: PrefCtx,
   s: PrefState,
   target: "nudges_off" | "all_off",
-  reengage = false,
+  set: TextSet = false,
 ): Promise<PrefResult> {
   if (s.tagged || s.unsolicitedOffAt) return reply(es.prefAlreadyOff("all_off"));
   if (target === "nudges_off" && s.nudgeOffAt) return reply(es.prefAlreadyOff("nudges_off"));
   const pending = wider(s.prefPending, target);
   await setPhone(tx, c.phoneId, { prefPending: pending, prefPendingAt: c.now });
-  return reply(card(target, s, reengage), [{ name: "pref_confirm", args: { target } }]);
+  return reply(card(target, s, set), [{ name: "pref_confirm", args: { target } }]);
 }
 
 /**
@@ -363,12 +484,12 @@ async function dropReengage(
   c: PrefCtx,
   s: PrefState,
   textId: ConsentTextId,
-  reengage: boolean,
+  set: TextSet,
   source: "word" | "button" = "button",
 ): Promise<void> {
   if (!s.reengageOptInAt) return;
   await setPhone(tx, c.phoneId, { reengageOptInAt: null });
-  await audit(tx, c, "reengage_off", textId, source, reengage);
+  await audit(tx, c, "reengage_off", textId, source, set);
 }
 
 async function confirm(
@@ -376,15 +497,17 @@ async function confirm(
   c: PrefCtx,
   s: PrefState,
   target: "nudges_off" | "all_off",
-  reengage = false,
+  set: TextSet = false,
 ): Promise<PrefResult> {
+  const franja = await franjaOf(tx, c, set);
   if (target === "all_off") {
     if (s.unsolicitedOffAt || s.tagged) return reply(es.prefAlreadyOff("all_off"));
-    // «No me escribas» de una plantilla (E1 o E3-t): apaga sin tarjeta y guarda ese texto.
+    // «No me escribas» de una plantilla (E1 d1/d2/d3 o E3-t): apaga sin tarjeta y guarda ese texto.
     const replied = await repliedMark(tx, c.phoneId, c.replyTo);
+    const day = replied?.d === "d2" || replied?.d === "d3" ? replied.d : "d1";
     const textId: ConsentTextId =
       replied?.name === REENGAGE_TEMPLATE_MARK
-        ? "E1-A"
+        ? `E1-${day}`
         : replied?.name === REASK_TEMPLATE_MARK
           ? "E3-t"
           : "H46";
@@ -393,21 +516,26 @@ async function confirm(
       prefPending: null,
       prefPendingAt: null,
     });
-    await audit(tx, c, "all_off", textId, "button", reengage);
-    await dropReengage(tx, c, s, textId, reengage);
+    await audit(tx, c, "all_off", textId, "button", set, franja);
+    await dropReengage(tx, c, s, textId, set);
     return reply(es.prefAllOffDone());
   }
   if (s.nudgeOffAt) return reply(es.prefAlreadyOff("nudges_off"));
   const neverOptedIn = !s.nudgeOptInAt;
   // El «Sí» de H45 quita lo pendiente solo si era igual (un «no me escribas» pendiente sigue).
+  // Ritmo diario v2: «no me recuerdes» es apagado (y borra el «Sí» de E3, abajo).
   await setPhone(tx, c.phoneId, {
     nudgeOffAt: c.now,
+    ...(set === "cadence" ? { cadenceLevel: "apagado" as const } : {}),
     ...(s.prefPending === "nudges_off" ? { prefPending: null, prefPendingAt: null } : {}),
   });
   const id45 = neverOptedIn ? "H45-n" : "H45";
-  await audit(tx, c, "nudge_off", id45, "button", reengage);
-  await dropReengage(tx, c, s, id45, reengage);
-  return reply(es.prefNudgesOffDone(neverOptedIn, reengage));
+  await audit(tx, c, "nudge_off", id45, "button", set, {
+    ...franja,
+    ...(set === "cadence" ? { level: "apagado" } : {}),
+  });
+  await dropReengage(tx, c, s, id45, set);
+  return reply(es.prefNudgesOffDone(neverOptedIn, Boolean(set)));
 }
 
 async function keep(
@@ -415,12 +543,12 @@ async function keep(
   c: PrefCtx,
   s: PrefState,
   target: "nudges_off" | "all_off",
-  reengage = false,
+  set: TextSet = false,
 ): Promise<PrefResult> {
   const marks = [{ name: "pref_kept", args: { target } }];
   // Un «No» en una H45 vieja no quita un «no me escribas» pendiente: se vuelve a mostrar H46.
   if (s.prefPending === "all_off" && target === "nudges_off")
-    return reply(es.prefAllOffCard(reengage), marks);
+    return reply(card("all_off", s, set), marks);
   if (s.prefPending === target)
     await setPhone(tx, c.phoneId, { prefPending: null, prefPendingAt: null });
   return reply(es.prefKept(), marks);
@@ -434,7 +562,10 @@ async function turnOn(
   source: "word" | "button",
   /** DC-13: con el mensaje de las 8 pm para todos, el texto que dice que también llega el cierre. */
   daily = false,
+  /** Ritmo diario v2: encender el mensaje de la noche desde apagado vuelve a completo. */
+  cadence = false,
 ): Promise<PrefResult> {
+  const back = cadence && s.cadenceLevel === "apagado" ? { cadenceLevel: "completo" as const } : {};
   if (s.tagged) return reply(es.prefTagged(c.privacyContact));
   const paused = s.nudgePausedUntil !== null && s.nudgePausedUntil.getTime() > c.now.getTime();
   const clearPending = { prefPending: null, prefPendingAt: null };
@@ -454,6 +585,7 @@ async function turnOn(
       nudgeOffAt: null,
       nudgePausedUntil: null,
       ...clearPending,
+      ...back,
     });
     const id13 = daily ? "H13-daily" : "H13";
     await audit(tx, c, "nudge_opt_in", id13, source);
@@ -468,6 +600,7 @@ async function turnOn(
     unsolicitedOffAt: null,
     nudgePausedUntil: null,
     ...clearPending,
+    ...back,
   });
   await audit(tx, c, "nudge_opt_in", id, source);
   if (wasAllOff) await audit(tx, c, "all_on", id, source);
@@ -485,12 +618,12 @@ async function optIn(
   c: PrefCtx,
   s: PrefState,
   textId: "H7" | "H7d",
-  reengage = false,
+  set: TextSet = false,
 ): Promise<PrefResult> {
   if (s.tagged) return reply(es.prefTagged(c.privacyContact));
   if (s.unsolicitedOffAt) return reply(es.prefAlreadyOff("all_off"));
   // Un «no me escribas» sin contestar sigue abierto: se vuelve a mostrar esa tarjeta.
-  if (s.prefPending === "all_off") return reply(es.prefAllOffCard(reengage));
+  if (s.prefPending === "all_off") return reply(card("all_off", s, set));
   const paused = s.nudgePausedUntil !== null && s.nudgePausedUntil.getTime() > c.now.getTime();
   const on = s.nudgeOptInAt && !s.nudgeOffAt && !paused && !s.prefPending;
   if (!on) {
@@ -498,6 +631,9 @@ async function optIn(
       nudgeOptInAt: c.now,
       nudgeOffAt: null,
       nudgePausedUntil: null,
+      ...(set === "cadence" && s.cadenceLevel === "apagado"
+        ? { cadenceLevel: "completo" as const }
+        : {}),
       ...(s.prefPending === "nudges_off" ? { prefPending: null, prefPendingAt: null } : {}),
     });
     await audit(tx, c, "nudge_opt_in", textId, "button");
@@ -521,11 +657,11 @@ async function reengageAnswer(
   c: PrefCtx,
   s: PrefState,
   yes: boolean,
-  reengage: boolean,
+  set: TextSet,
 ): Promise<PrefResult | null> {
   if (s.tagged) return reply(es.prefTagged(c.privacyContact));
   if (s.unsolicitedOffAt) return reply(es.prefAlreadyOff("all_off"));
-  if (s.prefPending === "all_off") return reply(es.prefAllOffCard(reengage));
+  if (s.prefPending === "all_off") return reply(card("all_off", s, set));
   const textId = await askedText(tx, c);
   // Sin una pregunta mostrada no hay texto que auditar: el toque no enciende nada.
   if (!textId) return null;
@@ -548,6 +684,9 @@ async function reengageAnswer(
     reengageOptInAt: c.now,
     reengageDeclinedAt: null,
     reengageMinute: minute,
+    ...(set === "cadence" && s.cadenceLevel === "apagado"
+      ? { cadenceLevel: "completo" as const }
+      : {}),
     ...(s.prefPending === "nudges_off" ? { prefPending: null, prefPendingAt: null } : {}),
   });
   await audit(tx, c, "nudge_opt_in", textId, "button");
@@ -555,9 +694,51 @@ async function reengageAnswer(
   return reply(es.reengageYes(), marks);
 }
 
-function status(c: PrefCtx, s: PrefState, reengage = false): PrefResult {
+/**
+ * Ritmo diario v2 (A-0055): «menos mensajes» (frase o el botón de un toque) → ligero (solo la
+ * noche y, con el «Sí» de E3, E1); «más mensajes» → completo. Se audita con el texto que confirma
+ * el cambio (RD-menos, RD-mas), su versión, el nivel y la franja del último toque. Con «no me
+ * recuerdes» puesto, «más mensajes» lo vuelve a encender. Con «no me escribas» o `no-contactar`,
+ * nada.
+ */
+async function changeLevel(
+  tx: Tx,
+  c: PrefCtx,
+  s: PrefState,
+  to: "ligero" | "completo",
+  source: "word" | "button",
+): Promise<PrefResult> {
+  if (s.tagged) return reply(es.prefTagged(c.privacyContact));
+  if (s.unsolicitedOffAt) return reply(es.prefAlreadyOff("all_off"));
+  if (s.prefPending === "all_off") return reply(card("all_off", s, "cadence"));
+  const textId = to === "ligero" ? "RD-menos" : "RD-mas";
+  const marks = [{ name: "cadence_level", args: { level: to } }];
+  const out = to === "ligero" ? es.cadenceLessDone() : es.cadenceMoreDone();
+  const wasOff = to === "completo" && s.nudgeOffAt !== null;
+  if (effectiveLevel(s) === to && !s.prefPending) return reply(out, marks);
+  await setPhone(tx, c.phoneId, {
+    cadenceLevel: to,
+    ...(wasOff ? { nudgeOffAt: null, nudgeOptInAt: c.now, nudgePausedUntil: null } : {}),
+    ...(s.prefPending === "nudges_off" ? { prefPending: null, prefPendingAt: null } : {}),
+  });
+  const extra = { ...(await franjaOf(tx, c, "cadence")), level: to };
+  await audit(
+    tx,
+    c,
+    to === "ligero" ? "cadence_less" : "cadence_more",
+    textId,
+    source,
+    "cadence",
+    extra,
+  );
+  if (wasOff) await audit(tx, c, "nudge_opt_in", textId, source, "cadence");
+  return reply(out, marks);
+}
+
+function status(c: PrefCtx, s: PrefState, set: TextSet = false): PrefResult {
+  const reengage = Boolean(set);
   // Con una tarjeta sin contestar, se vuelve a mostrar esa tarjeta: la decisión sigue abierta.
-  if (s.prefPending) return reply(card(s.prefPending, s, reengage));
+  if (s.prefPending) return reply(card(s.prefPending, s, set));
   const paused = s.nudgePausedUntil !== null && s.nudgePausedUntil.getTime() > c.now.getTime();
   const state =
     s.unsolicitedOffAt || s.tagged ? "C" : s.nudgeOptInAt && !s.nudgeOffAt && !paused ? "A" : "B";
@@ -579,13 +760,24 @@ export async function routePrefs(
 ): Promise<PrefResult | null> {
   const parsed = input.replyId ? parseReplyId(input.replyId) : null;
   const tap = parsed?.kind === "pref" ? parsed.value : null;
-  const intent = input.text ? classifyPref(input.text) : null;
-  if (!tap && !intent) return null;
+  const raw = input.text ? classifyPref(input.text, true) : null;
+  if (!tap && !raw) return null;
   const flags = await habitSettings(tx);
   if (!flags.prefs) return null;
+  const intent =
+    raw === "cadence_less" || raw === "cadence_more" ? (cadenceOn(flags) ? raw : null) : raw;
+  if (!tap && !intent) return null;
   const byDefault = nudgeByDefault(flags);
-  // Retención E1–E3: los textos de apagar y «mis avisos» con la línea de E1 (agencia §3.3).
-  const e1 = flags.reengageAsk;
+  // Retención E1–E3: los textos de apagar y «mis avisos» con la línea de E1 (agencia §3.3); con
+  // el ritmo diario v2, además su viñeta (H45 y H46 v1.6) y los niveles.
+  const cadence = cadenceOn(flags);
+  const e1: TextSet = cadence ? "cadence" : flags.reengageAsk ? "e1" : false;
+  // Sin el ritmo diario, «menos mensajes» y su botón no son de esto.
+  if (
+    !cadence &&
+    (tap === "cadence_less" || intent === "cadence_less" || intent === "cadence_more")
+  )
+    return null;
   // Real para encender; mostrado (con la pregunta de 1B abierta) para tarjetas y estado.
   const real = await prefState(tx, c.phoneId, c.tenantId);
   const s =
@@ -603,7 +795,10 @@ export async function routePrefs(
       tap === "on" ||
       tap === "optin" ||
       tap === "reengage_yes" ||
-      tap === "reengage_no"
+      tap === "reengage_no" ||
+      tap === "cadence_less" ||
+      intent === "cadence_less" ||
+      intent === "cadence_more"
     )
       return reply(es.prefEmployee(false));
     if (intent === "all_on") {
@@ -632,7 +827,7 @@ export async function routePrefs(
     case "keep:all_off":
       return keep(tx, c, s, "all_off", e1);
     case "on":
-      return turnOn(tx, c, real, "both_on", "button", byDefault);
+      return turnOn(tx, c, real, "both_on", "button", byDefault, cadence);
     case "optin":
       return optIn(tx, c, real, byDefault ? "H7d" : "H7", e1);
     case "reengage_yes":
@@ -643,7 +838,19 @@ export async function routePrefs(
     case "nudges_on":
     case "all_on":
     case "both_on":
-      return turnOn(tx, c, real, intent as "nudges_on" | "all_on" | "both_on", "word", byDefault);
+      return turnOn(
+        tx,
+        c,
+        real,
+        intent as "nudges_on" | "all_on" | "both_on",
+        "word",
+        byDefault,
+        cadence,
+      );
+    case "cadence_less":
+      return changeLevel(tx, c, real, "ligero", tap ? "button" : "word");
+    case "cadence_more":
+      return changeLevel(tx, c, real, "completo", "word");
     case "status":
       return status(c, s, e1);
     default:

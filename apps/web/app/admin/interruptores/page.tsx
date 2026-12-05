@@ -33,6 +33,7 @@ export default async function AdminInterruptores({
     reengageAsk: h.reengageAsk,
     nightRotation: h.nightRotation,
     reengageTemplate: h.reengageTemplate,
+    cadence: h.cadence,
     inWindow: r.inWindow,
     template: r.template,
     viaTemplate: r.inWindowVia === "template",

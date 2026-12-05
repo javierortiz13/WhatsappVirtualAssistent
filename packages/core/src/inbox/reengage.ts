@@ -14,12 +14,19 @@ import {
   withTenant,
 } from "@caja/db";
 import { businessDateOf } from "../domain/dates";
-import { habitSettings, reengageOn, reengageTemplateOn, streakFor } from "../ledger/habits";
+import {
+  cadenceOn,
+  habitSettings,
+  reengageOn,
+  reengageTemplateOn,
+  streakFor,
+} from "../ledger/habits";
 import { errorText, type Logger, maskPhone, silentLogger } from "../log";
 import { qualityStop, readQuality } from "../onboarding/signup-batch";
 import { tenantBlocked } from "../reminders/deliver";
 import { es, IDS, type Outbound } from "../render/index";
 import { MetaApiError, type MetaClient } from "../whatsapp/client";
+import { type CadenceRun, type CadenceTemplates, runCadence } from "./cadence";
 import { caracasDayStart, type GateDeny, takeUnsolicitedSlot } from "./gate";
 import { lifecycleDueToday } from "./lifecycle";
 import {
@@ -154,6 +161,8 @@ export type ReengageRun = {
   failedByCode: Record<string, number>;
   paused: number;
   skipped: Partial<Record<ReengageSkip, number>>;
+  /** Con `habits.cadence` (A-0055): la vuelta del ritmo diario v2, en lugar de lo de arriba. */
+  cadence?: CadenceRun;
 };
 
 type Owner = {
@@ -374,6 +383,8 @@ export type ReengageOpts = {
   onCapReached?: (r: { monthTemplates: number; capUsd: number }) => void;
   /** Meta retuvo una plantilla por calidad (Sentry, sin datos): ese día no sale ninguna más. */
   onHeld?: () => void;
+  /** Ritmo diario v2: las plantillas E1 d1/d2/d3 (`META_REENGAGE_TEMPLATE_D1…D3`). */
+  cadenceTemplates?: CadenceTemplates | null;
 };
 
 /** Una vuelta de la cola `reengage`. Sin `habits.reengageAsk` (con `nudge` y `prefs`), nada. */
@@ -431,6 +442,38 @@ export async function runReengage(
   }
   if (state.capUsd !== (opts.capUsd ?? null) || state.rateUsd !== (opts.rateUsd ?? 0.074))
     await saveState(db, { capUsd: opts.capUsd ?? null, rateUsd: opts.rateUsd ?? 0.074 }, now);
+
+  // Ritmo diario v2 (A-0055): reemplaza el recordatorio a su hora (texto y plantilla única).
+  if (cadenceOn(flags)) {
+    const cadence = await runCadence(db, meta, {
+      now,
+      log,
+      tenants,
+      flags,
+      templates: opts.cadenceTemplates ?? null,
+      capUsd: opts.capUsd ?? null,
+      rateUsd: opts.rateUsd ?? 0.074,
+      heldToday: state.heldDay === today,
+      monthCount: async () => {
+        let n = 0;
+        for (const tenantId of tenants)
+          n += await withTenant(db, tenantId, (tx) => monthTemplates(tx, tenantId, now));
+        return n;
+      },
+      onCapReached: (r) => {
+        if (state.capWarnedDay === today) return;
+        state.capWarnedDay = today;
+        void saveState(db, { capWarnedDay: today }, now).catch(() => {});
+        opts.onCapReached?.(r);
+      },
+      onHeld: () => {
+        state.heldDay = today;
+        void saveState(db, { heldDay: today }, now).catch(() => {});
+        opts.onHeld?.();
+      },
+    });
+    return { ...run, outside: cadence.outside, cadence };
+  }
 
   // Lo de la plantilla se decide una vez por vuelta, cuando hace falta la primera.
   let templateReady: ReengageSkip | true | null = null;

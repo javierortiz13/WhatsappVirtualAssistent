@@ -12,3 +12,13 @@ ALTER TABLE app.phone_number
 ALTER TABLE app.phone_number DROP CONSTRAINT IF EXISTS phone_number_reengage_minute_check;
 ALTER TABLE app.phone_number ADD CONSTRAINT phone_number_reengage_minute_check
   CHECK (reengage_minute IS NULL OR (reengage_minute >= 0 AND reengage_minute < 1440));
+
+-- Ritmo diario v2 (agencia 04/12, A-0055): el nivel de mensajes por teléfono.
+-- NULL = completo (sin respuesta, completo dentro de la ventana y sin plantillas).
+-- «Menos mensajes» → ligero; «Más mensajes» → completo; «No me recuerdes» → apagado. solo_noche
+-- queda para cuando lo pida la agencia. Cada cambio va en `audit_log` con text_id y versión.
+ALTER TABLE app.phone_number
+  ADD COLUMN IF NOT EXISTS cadence_level text;
+ALTER TABLE app.phone_number DROP CONSTRAINT IF EXISTS phone_number_cadence_level_check;
+ALTER TABLE app.phone_number ADD CONSTRAINT phone_number_cadence_level_check
+  CHECK (cadence_level IS NULL OR cadence_level IN ('completo', 'ligero', 'solo_noche', 'apagado'));
