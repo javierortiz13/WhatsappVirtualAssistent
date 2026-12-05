@@ -87,6 +87,11 @@ export type SignupResult = {
   /** Toque de «Seguir» / «No me escribas» o palabra de apagado, para los contadores (US-SR-10). */
   rescueEvent?: { kind: "resume" | "stop_tap" | "stop_word"; via: string };
   created?: { tenantId: string; phoneId: string };
+  /**
+   * Ritmo diario v2: el mensaje final (el último de `outbound`) lleva el aviso único o E3-reg.
+   * Quien lo manda lo audita con `recordSignupShown` solo si salió OK.
+   */
+  cadenceShown?: { tenantId: string; phoneId: string; notice: boolean; ask: boolean };
 };
 
 /** Tope de registros nuevos por hora en toda la plataforma: protege de un spam masivo. */
@@ -480,8 +485,11 @@ export async function handleSignup(
           Boolean(row.contactOffAt),
           { notice: v2, ask: v2 },
         );
-        if (shown && (shown.notice || shown.ask)) await signupShown(db, created, shown, now);
         return {
+          // Se audita solo si el mensaje final sale OK (process.ts, `recordSignupShown`).
+          ...(shown && (shown.notice || shown.ask)
+            ? { cadenceShown: { ...created, ...shown } }
+            : {}),
           outbound: [
             es.signupDone({
               ...doneView(final),
@@ -569,12 +577,12 @@ async function carryOptOut(
 
 /**
  * Los mensajes del registro no van a `message`: lo que se mostró del ritmo diario v2 queda en
- * `audit_log` (texto y versión). Con eso el aviso único no se repite y el «Sí, dale» de E3-reg se
- * audita con su texto.
+ * `audit_log` (texto y versión), después de que el mensaje final salió OK. Con eso el aviso único
+ * no se repite y el «Sí, dale» de E3-reg se audita con su texto.
  */
 export const SIGNUP_SHOWN_ACTION = { ask: "reengage_ask_shown", notice: "cadence_notice" } as const;
 
-async function signupShown(
+export async function recordSignupShown(
   db: Db,
   created: { tenantId: string; phoneId: string },
   shown: { notice: boolean; ask: boolean },

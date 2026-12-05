@@ -37,7 +37,7 @@ export const HABIT_FLAGS = [
   /** P4-B: invitaciones (US-418…US-423). Requiere `xp`; en P4-A no se puede encender. */
   "referrals",
   /**
-   * Retención E3 y E3-r (agencia 19/11, A-0051): la pregunta «¿Te recuerdo mañana a esta hora?» en
+   * Retención E3 y E3-r (agencia 19/11, A-0051; textos v3 en A-0055): la pregunta del recordatorio en
    * la tarjeta guardada y, a quien dijo «Sí», su recordatorio a su hora habitual dentro de la
    * ventana. Requiere `prefs` y `nudge`.
    */

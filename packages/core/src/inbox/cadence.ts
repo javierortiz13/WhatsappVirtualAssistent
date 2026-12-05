@@ -162,7 +162,9 @@ export type CadenceSkip =
   | "cap_reached"
   | "no_cap"
   | "held_today"
-  | "template_off";
+  | "template_off"
+  /** A quien no vio el aviso único, un toque donde no cabe no sale (nunca sin el aviso). */
+  | "notice_no_fit";
 
 export type CadenceRun = {
   outside: boolean;
@@ -248,7 +250,10 @@ async function lastUnsolicitedSince(tx: Tx, phoneId: string, since: Date): Promi
   return r?.at ?? null;
 }
 
-/** ¿Ya vio el aviso único (en un toque o en el registro)? */
+/**
+ * ¿Ya vio el aviso único? Solo cuenta un toque con el aviso que salió OK (si falló, o no se sabe,
+ * lo lleva el siguiente) o el mensaje final del registro, que se audita después de salir OK.
+ */
 export async function noticeShown(tx: Tx, phoneId: string): Promise<boolean> {
   const m = schema.message;
   const [msg] = await tx
@@ -258,7 +263,7 @@ export async function noticeShown(tx: Tx, phoneId: string): Promise<boolean> {
       and(
         eq(m.phoneId, phoneId),
         eq(m.direction, "out"),
-        inArray(m.status, ["ok", "unknown", "sending"]),
+        eq(m.status, "ok"),
         marked(CADENCE_NOTICE_MARK),
       ),
     )
@@ -642,8 +647,13 @@ async function look(tx: Tx, tenantId: string, c: LookCtx): Promise<Look | null> 
     windowSafeMs: NUDGE_WINDOW_SAFE_MS,
   });
   if (!gate.allow) return skip(gate.reason);
-  const withNotice = (await noticeShown(tx, o.id)) ? null : es.withCadenceNotice(out);
-  if (withNotice) out = withNotice;
+  // El aviso único va en el primer toque libre (M, A o N; nunca en E1) hasta que uno salga OK.
+  let withNotice: Outbound | null = null;
+  if (!(await noticeShown(tx, o.id))) {
+    withNotice = es.withCadenceNotice(out);
+    if (!withNotice) return skip("notice_no_fit");
+    out = withNotice;
+  }
   const calls: Pending["calls"] = [
     { name: CADENCE_MARK, args: { f, level, ...(close ? { close: true } : {}) } },
     ...(close ? [{ name: CLOSE_MARK, args: { n: streak.current } }] : []),

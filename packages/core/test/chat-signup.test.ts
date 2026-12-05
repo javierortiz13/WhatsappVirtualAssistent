@@ -287,8 +287,14 @@ const PERSONAL_NUMBER = "584145550202";
 
 function fakeMeta() {
   const sent: Sent[] = [];
+  /** Envíos interactivos (con botones) que van a fallar sin respuesta de Meta. */
+  const fail = { interactive: 0 };
   const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    if (body.type === "interactive" && fail.interactive > 0) {
+      fail.interactive -= 1;
+      throw new TypeError("fetch failed");
+    }
     if (body.status !== "read") sent.push({ to: String(body.to), body });
     return new Response(JSON.stringify({ messages: [{ id: `wamid.OUT.${Math.random()}` }] }), {
       status: 200,
@@ -297,6 +303,7 @@ function fakeMeta() {
   }) as typeof fetch;
   return {
     sent,
+    fail,
     client: new MetaClient({ accessToken: "T", phoneNumberId: fx.PHONE_NUMBER_ID, fetchImpl }),
   };
 }
@@ -654,6 +661,27 @@ describe("registro por WhatsApp de punta a punta", () => {
         },
       ]);
     } finally {
+      await flags(false);
+    }
+    // Si el mensaje final no sale, no cuenta como visto: el aviso lo lleva el primer toque.
+    await flags(true);
+    try {
+      meta.fail.interactive = 1;
+      const e3 = await park("budget", withCats(PERSONAL));
+      await tap(e3, "signup:bud:skip", "Ahora no");
+      const [p3] = await t.db
+        .select({ id: schema.phoneNumber.id, tenantId: schema.phoneNumber.tenantId })
+        .from(schema.phoneNumber)
+        .where(eq(schema.phoneNumber.e164, e3));
+      const none = await withTenant(t.db, p3?.tenantId as string, (tx) =>
+        tx
+          .select()
+          .from(schema.auditLog)
+          .where(eq(schema.auditLog.entityId, p3?.id as string)),
+      );
+      expect(none).toEqual([]);
+    } finally {
+      meta.fail.interactive = 0;
       await flags(false);
     }
     // Sin el ritmo diario, el mensaje final de siempre (texto).

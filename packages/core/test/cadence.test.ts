@@ -37,6 +37,8 @@ describe("ritmo diario v2 (cola `reengage`)", () => {
   type Post = { to: string; body: Record<string, unknown> };
   const posts: Post[] = [];
   const quality = { phone: "GREEN" };
+  /** El próximo envío falla: sin respuesta de Meta (red) o con un error de Meta. */
+  let fail: "network" | "meta" | null = null;
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (!init?.method || init.method === "GET") {
@@ -63,6 +65,13 @@ describe("ritmo diario v2 (cola `reengage`)", () => {
       );
     }
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    const f = fail;
+    fail = null;
+    if (f === "network") throw new TypeError("fetch failed");
+    if (f === "meta")
+      return new Response(JSON.stringify({ error: { message: "x", code: 131026 } }), {
+        status: 400,
+      });
     posts.push({ to: String(body.to), body });
     return new Response(
       JSON.stringify({ messages: [{ id: `wamid.C${posts.length}`, message_status: "accepted" }] }),
@@ -202,6 +211,7 @@ describe("ritmo diario v2 (cola `reengage`)", () => {
   beforeEach(async () => {
     posts.length = 0;
     quality.phone = "GREEN";
+    fail = null;
     for (const tid of [tenantId, tenantB])
       await withTenant(t.db, tid, async (tx) => {
         await tx.delete(schema.movement);
@@ -593,5 +603,101 @@ describe("ritmo diario v2 (cola `reengage`)", () => {
     const r = await run(at(8, 0));
     expect(r.cadence).toBeUndefined();
     expect(posts).toEqual([]);
+  });
+  describe("el aviso único (punto 4 de la revisión de 9fafce5)", () => {
+    const hasNotice = (p: Post | undefined) => text(p).endsWith(`\n\n${es.CADENCE_NOTICE}`);
+
+    it("va en el primer toque libre: A si M no salió (el ciclo ocupó M)", async () => {
+      await wrote(at(9, 0, -1));
+      await outWith("lifecycle_value", at(4, 30));
+      await tick(at(8, 5));
+      expect(posts).toEqual([]);
+      await wrote(at(9, 0));
+      await tick(at(12, 30));
+      expect(hasNotice(posts[0])).toBe(true);
+      expect(text(posts[0])).toBe(
+        `${es.cadenceLunch({ name: "Ana", lessButton: true }).body}\n\n${es.CADENCE_NOTICE}`,
+      );
+    });
+
+    it("va en el primer toque libre: N para ligero (no recibe M ni A); el siguiente ya no lo lleva", async () => {
+      await setPhone({ cadenceLevel: "ligero" });
+      await wrote(at(6, 0));
+      await tick(at(8, 0));
+      await wrote(at(9, 0));
+      await tick(at(12, 30));
+      expect(posts).toEqual([]);
+      await wrote(at(18, 0));
+      await tick(at(20, 0));
+      expect(hasNotice(posts[0])).toBe(true);
+      await wrote(at(18, 0, 1));
+      await tick(at(20, 0, 1));
+      expect(posts).toHaveLength(2);
+      expect(hasNotice(posts[1])).toBe(false);
+    });
+
+    it("nunca sale un toque sin él: N con descripciones larguísimas se acorta y lo lleva (≤ 1.024)", async () => {
+      await wrote(at(18, 0));
+      for (const [k, h] of [9, 10, 11].entries()) await record(at(h, 0), `${"x".repeat(400)}${k}`);
+      await tick(at(20, 0));
+      expect(hasNotice(posts[0])).toBe(true);
+      expect(text(posts[0]).length).toBeLessThanOrEqual(1024);
+      expect(text(posts[0])).toContain(`• ${"x".repeat(59)}… · $5,00`);
+      // Todos los toques, con lo más largo que pueden llevar, caben con el aviso.
+      const long = {
+        description: "y".repeat(500),
+        amount: "99999999.99",
+        currency: "VES" as const,
+      };
+      for (const out of [
+        es.cadenceMorning({ name: "Maximiliano", date: TODAY(), lessButton: true }),
+        es.cadenceLunch({ name: "Maximiliano", lessButton: true }),
+        es.cadenceNightEmpty({ name: "Maximiliano", date: TODAY(), lessButton: true }),
+        es.cadenceNightMoves({ moves: [long, long, long, long], lessButton: true }),
+      ])
+        expect(es.withCadenceNotice(out)).not.toBeNull();
+    });
+
+    it("solo cuenta como visto si salió OK: sin respuesta de Meta, lo lleva el siguiente toque", async () => {
+      await wrote(at(6, 0));
+      fail = "network";
+      await tick(at(8, 0));
+      expect(posts).toEqual([]);
+      const [m] = await marks();
+      expect(m?.status).toBe("unknown");
+      expect(m?.toolCalls).toContainEqual({ name: "cadence_notice" });
+      await wrote(at(9, 0));
+      await tick(at(12, 30));
+      expect(hasNotice(posts[0])).toBe(true);
+    });
+
+    it("solo cuenta como visto si salió OK: con un error de Meta, el próximo toque (pasados los 7 días) lo lleva", async () => {
+      await wrote(at(6, 0));
+      fail = "meta";
+      await tick(at(8, 0));
+      expect((await marks())[0]?.status).toBe("failed");
+      // El fallo frena 7 días (failed_recent); después, el aviso va en el próximo toque.
+      await withTenant(t.db, tenantId, (tx) =>
+        tx
+          .update(schema.message)
+          .set({ createdAt: at(8, 0, -8) })
+          .where(eq(schema.message.status, "failed")),
+      );
+      await wrote(at(9, 0));
+      await tick(at(12, 30));
+      expect(hasNotice(posts[0])).toBe(true);
+    });
+
+    it("nunca va en una plantilla (E1): la plantilla sale sola y el aviso queda para el siguiente toque", async () => {
+      await saveHabitSettings(t.db, { reengageTemplate: true }, "test", at(12, 0));
+      await setPhone({ reengageOptInAt: at(12, 0, -20), reengageMinute: 600 });
+      expect((await tick(at(10, 5)))?.sent.E1).toBe(1);
+      expect(posts[0]?.body.type).toBe("template");
+      const [m] = await marks();
+      expect(m?.toolCalls).not.toContainEqual({ name: "cadence_notice" });
+      await wrote(at(14, 0));
+      await tick(at(20, 0));
+      expect(hasNotice(posts[1])).toBe(true);
+    });
   });
 });

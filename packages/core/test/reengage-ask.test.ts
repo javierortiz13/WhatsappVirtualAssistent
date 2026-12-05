@@ -349,7 +349,7 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     });
     await h.send("cambié 100 usdt a 205");
     expect(await h.tap("pref:reengage_yes")).toBe(
-      "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
+      "Dale, quedamos así 🐾 Si un día no me escribes, te mando un recordatorio, máximo 3 días. Para apagarlo: *no me recuerdes*.",
     );
     const p = await phone();
     expect(p.nudgeOptInAt).not.toBeNull();

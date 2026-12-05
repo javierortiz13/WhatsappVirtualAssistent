@@ -301,7 +301,7 @@ describe("E3-t: lote único de la pregunta por plantilla", () => {
       ),
     );
     expect(r?.outbound[0]?.body).toBe(
-      "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
+      "Dale, quedamos así 🐾 Si un día no me escribes, te mando un recordatorio, máximo 3 días. Para apagarlo: *no me recuerdes*.",
     );
     const [p] = await withTenant(t.db, x.tenantId, (tx) =>
       tx.select().from(schema.phoneNumber).where(eq(schema.phoneNumber.id, x.phoneId)),

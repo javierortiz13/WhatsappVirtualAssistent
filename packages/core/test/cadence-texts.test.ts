@@ -190,7 +190,7 @@ describe("E3 v3, E3-sí, E3-reg y las plantillas", () => {
 
   it("E3-sí v3", () => {
     expect(es.reengageYes().body).toBe(
-      "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
+      "Dale, quedamos así 🐾 Si un día no me escribes, te mando un recordatorio, máximo 3 días. Para apagarlo: *no me recuerdes*.",
     );
   });
 

@@ -121,7 +121,7 @@ export const FLAG_RULES: readonly FlagRule[] = [
     group: "habits",
     section: "Hábito",
     title: "Recordatorio a su hora (E3)",
-    desc: "«¿Te recuerdo mañana a esta hora?» en la tarjeta del primer movimiento (y una vez a quien ya anotó). A quien dice «Sí», el mensaje de la noche a su hora habitual.",
+    desc: "«¿Y si un día no me escribes? Te mando un recordatorio al día, máximo 3 días, y paro…» en la tarjeta del primer movimiento (y una vez a quien ya anotó). A quien dice «Sí», el recordatorio cuando deja de escribir.",
     needs: ["prefs", "nudge"],
     approval: "A-0051",
   },

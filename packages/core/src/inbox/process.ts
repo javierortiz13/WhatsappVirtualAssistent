@@ -144,6 +144,7 @@ import {
   canStartSignup,
   handleSignup,
   hasDashboardMember,
+  recordSignupShown,
   redeemDashboardLink,
 } from "../onboarding/chat-signup";
 import { releaseStalePending, requestDeletion, restoreTenant } from "../onboarding/erase";
@@ -845,14 +846,25 @@ async function handleSignupMessage(
     now(),
   );
   let sends = 0;
+  let lastOk = false;
   for (const out of result.outbound) {
+    lastOk = false;
     try {
       await sendOutbound(meta, e164, out);
       if (out.type !== "reaction") sends += 1;
+      lastOk = true;
     } catch (err) {
       log.warn({ err: errMsg(err), from: maskPhone(e164) }, "registro: no se pudo responder");
     }
   }
+  // Ritmo diario v2: el aviso único y E3-reg cuentan como vistos solo si el mensaje final salió.
+  const shown = result.cadenceShown;
+  if (shown && lastOk)
+    try {
+      await recordSignupShown(deps.db, shown, shown, now());
+    } catch (err) {
+      log.warn({ err: errMsg(err) }, "registro: aviso del ritmo diario");
+    }
   // Contadores (US-SR-10): los envíos del registro no van a `message` y sí al cupo de Meta.
   try {
     const ev = result.rescueEvent;

@@ -3547,11 +3547,14 @@ export function withReengageAsk(card: Outbound, id: ReengageAskId): Outbound | n
   return { ...card, body, buttons: [...card.buttons, yes, ...(withNo ? [no] : [])] };
 }
 
-/** E3-sí v3: la respuesta a «Sí, recuérdame» (y «Sí, dale»). Confirma el consentimiento: texto. */
+/**
+ * E3-sí v3 (corrección de Crecimiento, 05/12): la respuesta a todo «Sí» (E3, E3-n, E3-r, E3-reg y
+ * E3-t). Confirma el consentimiento: texto.
+ */
 export function reengageYes(): Outbound {
   return {
     type: "text",
-    body: "Dale, quedamos así 🐾 Mañana te escribo. Para menos mensajes: *menos mensajes*. Para apagarlo: *no me recuerdes*.",
+    body: "Dale, quedamos así 🐾 Si un día no me escribes, te mando un recordatorio, máximo 3 días. Para apagarlo: *no me recuerdes*.",
   };
 }
 
@@ -3674,12 +3677,19 @@ export type CadenceMoveLine = { description: string; amount: string; currency: "
 
 /** Las líneas de N con movimientos: hasta 3, después «y {n} más». */
 export const CADENCE_MAX_LINES = 3;
+/**
+ * Una descripción larguísima se corta (con «…») para que N, con el aviso único, quepa siempre en
+ * 1.024: así ningún toque sale sin el aviso a quien no lo ha visto.
+ */
+export const CADENCE_DESC_MAX = 60;
+const cutDesc = (d: string) =>
+  d.length > CADENCE_DESC_MAX ? `${d.slice(0, CADENCE_DESC_MAX - 1).trimEnd()}…` : d;
 
 /** N (20:00–20:25) con movimientos hoy. */
 export function cadenceNightMoves(v: { moves: CadenceMoveLine[]; lessButton: boolean }): Outbound {
   const shown = v.moves
     .slice(0, CADENCE_MAX_LINES)
-    .map((m) => `• ${m.description} · ${formatMoney(m.amount, m.currency)}`);
+    .map((m) => `• ${cutDesc(m.description)} · ${formatMoney(m.amount, m.currency)}`);
   const more = v.moves.length - shown.length;
   return {
     type: "buttons",

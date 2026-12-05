@@ -9,7 +9,7 @@ export default function Privacidad() {
   return (
     <main className="legal">
       <h1>Política de privacidad</h1>
-      <p className="updated">Rocco · última actualización: 4 de diciembre de 2026</p>
+      <p className="updated">Rocco · última actualización: 5 de diciembre de 2026</p>
 
       <p>
         Rocco (antes «Asistente de Caja») es un servicio para personas y dueños de negocios pequeños
@@ -77,9 +77,8 @@ export default function Privacidad() {
         <li>
           Enviarte los recordatorios que pides y, si le escribiste a Rocco en las últimas 24 horas,
           un mensaje en la noche, entre las 6 y las 8:30 pm: lo que anotaste ese día o, si no
-          anotaste nada, un aviso para que no se te pase. Ese mensaje llega una vez al día como
-          máximo y no llega los días que marcas «sin gastos». Si después de 3 avisos seguidos no
-          anotas nada, los pausamos 14 días.
+          anotaste nada, un aviso para que no se te pase. No llega los días que marcas «sin gastos».
+          Si después de 3 avisos seguidos no anotas nada, los pausamos 14 días.
         </li>
         {/* P-2c v3 (ritmo diario v2, agencia 04/12, A-0055). */}
         <li>
