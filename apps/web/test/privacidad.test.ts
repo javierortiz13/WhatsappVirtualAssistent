@@ -8,7 +8,7 @@ const page = readFileSync(new URL("../app/privacidad/page.tsx", import.meta.url)
 
 describe("/privacidad", () => {
   it("fecha del deploy", () => {
-    expect(page).toContain("última actualización: 5 de diciembre de 2026");
+    expect(page).toContain("última actualización: 7 de diciembre de 2026");
   });
   it("la viñeta de la noche ya no dice «una vez al día como máximo»", () => {
     expect(page).not.toContain("una vez al día como máximo");
