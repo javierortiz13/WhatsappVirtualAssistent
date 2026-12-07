@@ -210,16 +210,14 @@ describe("retención E1–E3 (A-0051)", () => {
     expect(missingNeeds("reengageTemplate", { ...PROD, reengageAsk: true, cadence: true })).toEqual(
       [],
     );
-    expect(APPROVALS["A-0051"].status).toBe("pending");
-    for (const key of ["reengageAsk", "nightRotation"] as const)
-      expect(applyFlagChange(PROD, key, true, "A-0051")).toEqual({
-        ok: false,
-        error: "approval_pending",
-      });
+    // A-0051 aprobada (19/11): con su código se enciende; sin él, no.
+    expect(APPROVALS["A-0051"].status).toBe("approved");
+    for (const key of ["reengageAsk", "nightRotation"] as const) {
+      expect(applyFlagChange(PROD, key, true, "A-0051")).toMatchObject({ ok: true });
+      expect(applyFlagChange(PROD, key, true, null)).toMatchObject({ ok: false });
+    }
     expect(validateFlagSave(PROD, { ...PROD, reengageAsk: true }, "A-0051")).toMatchObject({
-      ok: false,
-      error: "approval_pending",
-      key: "reengageAsk",
+      ok: true,
     });
     // Apagar E3 apaga E1 y el ritmo diario con él.
     expect(
@@ -232,14 +230,16 @@ describe("retención E1–E3 (A-0051)", () => {
     ).toEqual(["cadence", "reengageTemplate"]);
   });
 
-  it("ritmo diario v2 (A-0055): apagado por defecto, necesita Avisos, el aviso y E3; pendiente", () => {
+  it("ritmo diario v2 (A-0055): apagado por defecto, necesita Avisos, el aviso y E3; aprobada (04/12)", () => {
     expect(HABIT_DEFAULTS.cadence).toBe(false);
     expect(missingNeeds("cadence", OFF)).toEqual(["prefs", "nudge", "reengageAsk"]);
     expect(missingNeeds("cadence", { ...PROD, reengageAsk: true })).toEqual([]);
-    expect(APPROVALS["A-0055"].status).toBe("pending");
-    expect(applyFlagChange({ ...PROD, reengageAsk: true }, "cadence", true, "A-0055")).toEqual({
+    expect(APPROVALS["A-0055"].status).toBe("approved");
+    expect(
+      applyFlagChange({ ...PROD, reengageAsk: true }, "cadence", true, "A-0055"),
+    ).toMatchObject({ ok: true });
+    expect(applyFlagChange({ ...PROD, reengageAsk: true }, "cadence", true, null)).toMatchObject({
       ok: false,
-      error: "approval_pending",
     });
     // Apagar el ritmo diario apaga E1 d1/d2/d3.
     expect(

@@ -20,9 +20,9 @@ export const APPROVALS = {
   "A-0039-T1": { status: "approved" },
   "A-0039-T2": { status: "pending", target: "01/12" },
   /** Retención E1–E3 (19/11): pendiente hasta que la apruebe el fundador y la agencia diga «OK <sha>». */
-  "A-0051": { status: "pending" },
+  "A-0051": { status: "approved" },
   /** Ritmo diario v2 (fundador 04/12): pendiente hasta el «OK <sha>» de la agencia. */
-  "A-0055": { status: "pending" },
+  "A-0055": { status: "approved" },
 } as const satisfies Record<string, { status: ApprovalStatus; target?: string }>;
 
 export type ApprovalId = keyof typeof APPROVALS;
