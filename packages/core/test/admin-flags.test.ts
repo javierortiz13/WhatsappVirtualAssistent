@@ -6,6 +6,7 @@ import {
   FLAG_RULES,
   type FlagState,
   missingNeeds,
+  ruleOf,
   validateFlagSave,
 } from "../src/admin/flags";
 import { HABIT_DEFAULTS } from "../src/ledger/habits";
@@ -162,14 +163,23 @@ describe("los que no se tocan", () => {
 
   it("«Recordatorio como plantilla» no se enciende (no aprobado)", () => {
     expect(applyFlagChange(PROD, "viaTemplate", true)).toEqual({ ok: false, error: "blocked" });
-    // Registro rápido: no se enciende hasta que la agencia apruebe los textos; apagarlo sí.
-    expect(applyFlagChange(PROD, "signupFast", true)).toEqual({ ok: false, error: "blocked" });
-    expect(applyFlagChange({ ...PROD, signupFast: true }, "signupFast", false)).toMatchObject({
-      ok: true,
-    });
     expect(validateFlagSave(PROD, { ...PROD, viaTemplate: true })).toMatchObject({
       ok: false,
       error: "blocked",
+    });
+  });
+
+  it("registro rápido (A-0058, 07/12): ya no está bloqueado; se enciende con su código, sin él no", () => {
+    expect(APPROVALS["A-0058"].status).toBe("approved");
+    expect(ruleOf("signupFast")).toMatchObject({ approval: "A-0058" });
+    expect(ruleOf("signupFast").blocked).toBeUndefined();
+    expect(applyFlagChange(PROD, "signupFast", true, "A-0058")).toMatchObject({ ok: true });
+    expect(applyFlagChange(PROD, "signupFast", true, null)).toMatchObject({ ok: false });
+    expect(validateFlagSave(PROD, { ...PROD, signupFast: true }, "A-0058")).toMatchObject({
+      ok: true,
+    });
+    expect(applyFlagChange({ ...PROD, signupFast: true }, "signupFast", false)).toMatchObject({
+      ok: true,
     });
   });
 

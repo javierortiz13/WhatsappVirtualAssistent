@@ -927,7 +927,11 @@ export async function saveSignupFlowAction(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const signupFast = formData.get("fast") === "on";
   const flagsBefore = await currentFlags();
-  const check = validateFlagSave(flagsBefore, { ...flagsBefore, signupFast });
+  const check = validateFlagSave(
+    flagsBefore,
+    { ...flagsBefore, signupFast },
+    approvalCode(formData),
+  );
   if (!check.ok) redirect(`/admin/interruptores?error=${FLAG_ERROR[check.error]}`);
   try {
     await saveSignupFlowSettings(db(), { fast: signupFast }, admin.email, new Date());

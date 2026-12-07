@@ -23,6 +23,8 @@ export const APPROVALS = {
   "A-0051": { status: "approved" },
   /** Ritmo diario v2 (fundador 04/12): pendiente hasta el «OK <sha>» de la agencia. */
   "A-0055": { status: "approved" },
+  /** Registro rápido v3 (fundador 07/12, sin la prueba manual). */
+  "A-0058": { status: "approved" },
 } as const satisfies Record<string, { status: ApprovalStatus; target?: string }>;
 
 export type ApprovalId = keyof typeof APPROVALS;
@@ -208,7 +210,7 @@ export const FLAG_RULES: readonly FlagRule[] = [
     section: "Registro",
     title: "Registro rápido",
     desc: "Nombre del perfil, para qué, negocio y moneda; sin categorías ni presupuesto. Para probar sin encenderlo: SIGNUP_FAST_NUMBERS en el worker.",
-    blocked: "Textos en revisión",
+    approval: "A-0058",
   },
 ];
 
