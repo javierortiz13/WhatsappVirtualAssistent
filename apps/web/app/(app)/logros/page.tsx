@@ -90,6 +90,7 @@ export default async function Logros() {
       dailyClose: flags.dailyClose,
       reminders: flags.reminders,
       referrals: flags.referrals,
+      installInvite: flags.installInvite,
     },
   });
   // T-2: las reglas y la fecha, igual que /puntos (P-16): las líneas de invitaciones quedan desde

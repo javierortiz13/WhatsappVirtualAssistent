@@ -28,9 +28,11 @@ export const FIELD: Record<AdminFlagKey, string> = {
   nightRotation: "night_rotation",
   reengageTemplate: "reengage_template",
   cadence: "cadence",
+  installInvite: "install_invite",
   inWindow: "in_window",
   template: "template",
   viaTemplate: "via_template",
+  pinVideo: "pin_video",
   signupFast: "fast",
 };
 

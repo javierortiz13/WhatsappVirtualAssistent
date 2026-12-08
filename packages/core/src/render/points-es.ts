@@ -32,7 +32,13 @@ export const POINTS_BUTTONS = {
 } as const;
 
 /** Qué filas se muestran (condición 3 de cumplimiento): con su interruptor y su aprobación. */
-export type PointsFlags = { dailyClose: boolean; reminders: boolean; referrals: boolean };
+export type PointsFlags = {
+  dailyClose: boolean;
+  reminders: boolean;
+  referrals: boolean;
+  /** A-0059: «Instalarme en tu teléfono +20», con `installInvite`. */
+  installInvite?: boolean;
+};
 
 // ---------------------------------------------------------------- RW1a, RW1b
 
@@ -49,6 +55,7 @@ export function pointsHow(v: { business: boolean; flags: PointsFlags }): Outboun
     `tu primer presupuesto +${p.first_budget}`,
     ...(v.flags.reminders ? [`tu primer recordatorio +${p.first_reminder}`] : []),
     ...(v.business ? [`agregar un empleado, cuando acepte, +${p.employee_joined}`] : []),
+    ...(v.flags.installInvite ? [`instalarme en tu teléfono +${p.app_installed}`] : []),
   ].join(" · ");
   const lines = [
     "Así sumas puntos, pana:",
@@ -429,6 +436,16 @@ export function pointsHowRows(v: { business: boolean; flags: PointsFlags }): {
                 points: `+${p.employee_joined}`,
                 note: "Cuenta cuando tu empleado acepta.",
                 rule: "employee_joined",
+              },
+            ]
+          : []),
+        ...(v.flags.installInvite
+          ? [
+              {
+                action: "Instalarme en tu teléfono",
+                points: `+${p.app_installed}`,
+                note: "La primera vez que abres tu panel desde la pantalla de inicio.",
+                rule: "app_installed",
               },
             ]
           : []),

@@ -56,6 +56,11 @@ export const HABIT_FLAGS = [
    * reemplaza.
    */
   "cadence",
+  /**
+   * Invitación a instalar Rocco (A-0059): una vez, en los días 1–2 después del registro y dentro de
+   * la ventana; la tarjeta de /inicio y los +20 puntos de `app_installed`. Requiere `xp`.
+   */
+  "installInvite",
 ] as const;
 export type HabitFlag = (typeof HABIT_FLAGS)[number];
 export type HabitSettings = Record<HabitFlag, boolean>;
@@ -75,6 +80,7 @@ export const HABIT_DEFAULTS: HabitSettings = {
   nightRotation: false,
   reengageTemplate: false,
   cadence: false,
+  installInvite: false,
 };
 
 /** ¿Corre el recordatorio a su hora (E3)? Con `reengageAsk`, `nudge` y `prefs`. */

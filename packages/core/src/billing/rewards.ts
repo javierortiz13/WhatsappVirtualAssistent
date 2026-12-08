@@ -27,6 +27,8 @@ export const POINT_RULES = {
   first_budget: 20,
   first_reminder: 10,
   employee_joined: 15,
+  /** A-0059: la primera vez que abre el panel como app instalada. */
+  app_installed: 20,
   ref_active: 50,
   ref_paid: 100,
 } as const;
@@ -38,6 +40,7 @@ export const ONE_TIME_RULES = [
   "first_budget",
   "first_reminder",
   "employee_joined",
+  "app_installed",
 ] as const satisfies readonly PointRule[];
 export const DAILY_RULES = ["record_day", "close_day", "streak_bonus"] as const;
 

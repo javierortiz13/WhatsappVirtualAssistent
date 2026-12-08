@@ -2407,3 +2407,34 @@ figure.chat-mock {
 .lvl-rows .block {
   display: block;
 }
+
+/* /instalar (A-0059): el video o su póster, a lo ancho y sin pasarse del alto de la pantalla. */
+.install-video {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  max-height: 60vh;
+  margin: 0 auto;
+  border-radius: 20px;
+  object-fit: contain;
+  background: var(--surface-2, #141a22);
+}
+
+/* /inicio: la tarjeta «Instálame en tu teléfono» y el aviso de los +20 puntos. */
+.install-card {
+  position: relative;
+}
+.install-card .iconbtn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.install-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: calc(100vw - 32px);
+}

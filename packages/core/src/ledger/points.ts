@@ -115,7 +115,8 @@ async function oneTimeDates(tx: Tx, tenantId: string): Promise<Record<string, st
           as first_reminder,
         (select min(${day("coalesce(verified_at, created_at)")}) from app.phone_number
           where tenant_id = ${tenantId} and role = 'employee' and status = 'active')
-          as employee_joined
+          as employee_joined,
+        (select ${day("app_installed_at")} from app.tenant where id = ${tenantId}) as app_installed
     `),
   );
   return r ?? {};
@@ -565,4 +566,27 @@ export async function runPointsHousekeeping(
     await saveRewardSettings(db, { sweptOn: today }, "system", now);
   }
   return { released, synced };
+}
+
+/**
+ * A-0059: la primera vez que el panel se abre como app instalada (modo standalone, con sesión).
+ * Guarda `app_installed_at` una sola vez por negocio (dos llamadas seguidas: una sola fecha) y
+ * pone el libro al día, que da los +20 de `app_installed`. Sin `installInvite` o sin `xp`, nada:
+ * no hay puntos retroactivos. Devuelve si esta llamada fue la que lo guardó (para el aviso).
+ */
+export async function markAppInstalled(
+  tx: Tx,
+  tenantId: string,
+  now: Date,
+): Promise<{ awarded: boolean }> {
+  const flags = await habitSettings(tx);
+  if (!flags.installInvite || !flags.xp) return { awarded: false };
+  const done = await tx
+    .update(schema.tenant)
+    .set({ appInstalledAt: now })
+    .where(and(eq(schema.tenant.id, tenantId), isNull(schema.tenant.appInstalledAt)))
+    .returning({ id: schema.tenant.id });
+  if (!done.length) return { awarded: false };
+  await syncPoints(tx, tenantId, now, { flags });
+  return { awarded: true };
 }

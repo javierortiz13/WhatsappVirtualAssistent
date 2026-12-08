@@ -38,6 +38,8 @@ export type RegistroData = {
   rescue: RescueFunnel;
   lote: LoteState;
   now: Date;
+  /** F01 «Fíjame» (A-0057): negocios por resultado. null si no se pudo leer. */
+  pinVideo?: { sent: number; fallback_png: number; failed: number } | null;
 };
 
 const ddmm = (d: Date) => {
@@ -62,6 +64,13 @@ export function RegistroView(d: RegistroData) {
           value={`${r.windowFinished} de ${r.windowSent}`}
           sub="avisos en la ventana (30 días)"
         />
+        {d.pinVideo ? (
+          <Kpi
+            label="Video «Fíjame»"
+            value={d.pinVideo.sent}
+            sub={`${d.pinVideo.fallback_png} con la imagen · ${d.pinVideo.failed} fallidos`}
+          />
+        ) : null}
       </div>
       <Card
         id="registros"

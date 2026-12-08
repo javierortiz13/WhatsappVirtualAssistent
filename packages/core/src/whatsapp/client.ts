@@ -250,6 +250,52 @@ export class MetaClient {
     });
   }
 
+  /**
+   * Sube un archivo a Meta (`POST /{phone-number-id}/media`, multipart) y devuelve su media id.
+   * Meta lo guarda 30 días: quien llama lo vuelve a subir cuando vence (F01, A-0057).
+   */
+  async uploadMedia(bytes: Uint8Array, mimeType: string, filename: string): Promise<string> {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", mimeType);
+    form.append("file", new Blob([new Uint8Array(bytes)], { type: mimeType }), filename);
+    const res = await this.#fetch(`${this.#base}/${this.#phoneNumberId}/media`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${this.#token}` },
+      body: form,
+      signal: AbortSignal.timeout(this.#timeoutMs * 2),
+    });
+    const text = await res.text();
+    let json: { id?: string; error?: { message?: string; code?: number } } | null = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = null;
+    }
+    if (!res.ok || !json?.id) {
+      this.#authCheck(res.status, json?.error?.code ?? null);
+      throw new MetaApiError(
+        json?.error?.message ?? `subida de medio falló: ${res.status}`,
+        res.ok ? 502 : res.status,
+        json?.error?.code ?? null,
+        json,
+      );
+    }
+    return json.id;
+  }
+
+  /** Video ya subido (media id), con su texto debajo. */
+  async sendVideo(to: string, mediaId: string, caption: string): Promise<SendResult> {
+    assertLen("caption", caption, LIMITS.interactiveBody);
+    return this.#sendMessage(to, { type: "video", video: { id: mediaId, caption } });
+  }
+
+  /** Imagen ya subida (media id), con su texto debajo. */
+  async sendImage(to: string, mediaId: string, caption: string): Promise<SendResult> {
+    assertLen("caption", caption, LIMITS.interactiveBody);
+    return this.#sendMessage(to, { type: "image", image: { id: mediaId, caption } });
+  }
+
   /** Reacción con un emoji sobre un mensaje del usuario. Gratis, no cuenta como mensaje de servicio. */
   async sendReaction(to: string, waMessageId: string, emoji: string): Promise<SendResult> {
     return this.#sendMessage(to, {

@@ -1,6 +1,7 @@
 export * from "./cadence";
 export * from "./gate";
 export * from "./ingest";
+export * from "./install-invite";
 export * from "./lifecycle";
 export * from "./notices";
 export * from "./nudge";

@@ -28,6 +28,7 @@ import {
   SLOT_MARKS,
   takeUnsolicitedSlot,
 } from "./gate";
+import { INSTALL_INVITE_MARK, installInviteDue, withInstallInvite } from "./install-invite";
 import { lifecycleDueToday } from "./lifecycle";
 import {
   CLOSE_MARK,
@@ -654,10 +655,20 @@ async function look(tx: Tx, tenantId: string, c: LookCtx): Promise<Look | null> 
     if (!withNotice) return skip("notice_no_fit");
     out = withNotice;
   }
+  // Invitación a instalar (A-0059): en los días 1–2, después del mensaje de la mañana, si cabe.
+  let invited = false;
+  if (f === "M" && (await installInviteDue(tx, { tenantId, phoneId: o.id, role: "owner" }, now))) {
+    const withInvite = withInstallInvite(out);
+    if (withInvite) {
+      out = withInvite;
+      invited = true;
+    }
+  }
   const calls: Pending["calls"] = [
     { name: CADENCE_MARK, args: { f, level, ...(close ? { close: true } : {}) } },
     ...(close ? [{ name: CLOSE_MARK, args: { n: streak.current } }] : []),
     ...(withNotice ? [{ name: CADENCE_NOTICE_MARK }] : []),
+    ...(invited ? [{ name: INSTALL_INVITE_MARK, args: { via: "M" } }] : []),
   ];
   const [row] = await tx
     .insert(schema.message)

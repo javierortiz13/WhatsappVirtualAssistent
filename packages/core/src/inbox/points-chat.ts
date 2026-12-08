@@ -109,6 +109,7 @@ export async function pointsReply(
             dailyClose: flags.dailyClose,
             reminders: flags.reminders,
             referrals: flags.referrals,
+            installInvite: flags.installInvite,
           },
         }),
       ],

@@ -2759,6 +2759,30 @@ export function noRate(): Outbound {
 
 // ---------------------------------------------------------------- registro por WhatsApp (0018)
 
+/** /instalar con las marcas de la campaña (A-0059). */
+export const INSTALL_URL =
+  "https://holarocco.com/instalar?utm_source=whatsapp&utm_medium=bot&utm_campaign=instalar";
+
+/**
+ * Invitación a instalar (A-0059). BORRADOR de la agencia: Contenido manda el final antes del OK.
+ * El enlace lleva las marcas de la campaña.
+ */
+export function installInviteLine(): string {
+  return `¿Me quieres más a mano? Ponme en tu pantalla de inicio y entra a tu panel con un toque, como una app. Te sumo *+20 puntos* la primera vez que me abras desde ahí 🐾 ${INSTALL_URL}`;
+}
+
+/** Respuesta a «instalar», «app» o «descargar» (BORRADOR). No cuenta como la invitación. */
+export function installAskReply(): Outbound {
+  return {
+    type: "text",
+    body: `Aquí te explico cómo ponerme en tu pantalla de inicio: ${INSTALL_URL}`,
+  };
+}
+
+/** F01 «Fíjame» (A-0057): el texto del video (y de la imagen, si el video falla), exacto. */
+export const PIN_VIDEO_CAPTION =
+  "¿Me fijas arriba? Así me encuentras rápido cuando tengas algo que anotar 🐾";
+
 /** Primer nombre de perfil, ya limpio, para el botón "Llámame Javier" (máximo 20 caracteres). */
 function nameButton(profile: string | null): { id: string; title: string }[] {
   if (!profile) return [];

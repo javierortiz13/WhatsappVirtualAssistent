@@ -2,10 +2,12 @@ import {
   batchAlreadyRan,
   batchSchedule,
   nextBatchSlot,
+  pinVideoCounts,
   planSignupBatch,
   SCHEDULE_LEAD_MAX_MS,
 } from "@caja/core";
 import { businessDateOf, formatShortDate } from "@caja/core/domain";
+import { everyTenantId } from "@caja/db";
 import { db } from "@/lib/db";
 import { getAdmin, getFunnel, getNow } from "../data";
 import { toContact } from "../derive";
@@ -32,6 +34,8 @@ export default async function AdminRegistro({
       ? await planSignupBatch(db(), { now, maxAgeDays: 30, parkNumbers: [] }).catch(() => null)
       : null;
   const next = nextBatchSlot(now);
+  // F01 «Fíjame» (A-0057): por resultado, todas las cuentas. Solo conteos.
+  const pinVideo = await pinVideoCounts(db(), await everyTenantId(db())).catch(() => null);
   return (
     <RegistroView
       banner={{ ok: sp.ok ? (OK[sp.ok] ?? null) : null, error: errorText(sp.error, sp.motivo) }}
@@ -47,6 +51,7 @@ export default async function AdminRegistro({
         inLeadWindow: next.getTime() - now.getTime() <= SCHEDULE_LEAD_MAX_MS,
       }}
       now={now}
+      pinVideo={pinVideo}
     />
   );
 }

@@ -148,6 +148,7 @@ import {
   redeemDashboardLink,
 } from "../onboarding/chat-signup";
 import { releaseStalePending, requestDeletion, restoreTenant } from "../onboarding/erase";
+import { type PinVideoAssets, sendPinVideo } from "../onboarding/pin-video";
 import { activatePhone, CODE_RE, verifyCode } from "../onboarding/register";
 import { bumpSignupCounts } from "../onboarding/signup-counts";
 import { getRateInfo } from "../rates/current";
@@ -182,6 +183,13 @@ import {
   payWithNewAccount,
 } from "./account-ask";
 import { failedSendSet } from "./gate";
+import {
+  INSTALL_INVITE_MARK,
+  installInviteDue,
+  isInstallAsk,
+  paymentTouched,
+  withInstallInvite,
+} from "./install-invite";
 import { saveSurveyAnswer } from "./lifecycle";
 import {
   classifyPointsAsk,
@@ -221,6 +229,8 @@ export type ProcessDeps = {
   bills?: BillReader | null;
   /** Bucket privado para las fotos. Sin bucket, la foto se lee pero no se guarda como respaldo. */
   store?: ObjectStore | null;
+  /** F01 «Fíjame» (A-0057): el video y la imagen. Sin ellos, no sale nada. */
+  pinVideo?: PinVideoAssets | null;
   log?: Logger;
   now?: () => Date;
   config: {
@@ -253,6 +263,13 @@ export type ProcessDeps = {
     signupFastNumbers?: string[];
   };
 };
+
+/** Respuestas de error: la invitación a instalar nunca va encima (A-0059). */
+const INSTALL_SKIP_BODIES = () => [
+  es.llmDown().body,
+  es.audioUnclear().body,
+  es.audioTooLong().body,
+];
 
 /** Texto suelto + foto (03/10): espera por defecto y ventana para unirlos después. */
 export const CAPTION_WAIT_MS = 6_000;
@@ -719,6 +736,37 @@ export async function processInbound(
         ];
       }
     }
+    // Invitación a instalar (A-0059): una vez, en los días 1–2 desde el registro, al final de la
+    // respuesta al dueño. Nunca encima de E3, de un pago ni de un error: espera el siguiente toque.
+    if (
+      resolved.role === "owner" &&
+      !route.noRider &&
+      !ctx.trialCapped &&
+      !ctx.monthCapped &&
+      !route.toolCalls.some(
+        (c) => c.name === REENGAGE_ASK_MARK || c.name === PAYMENT_NOTICE_RIDER,
+      ) &&
+      !outbound.some((o) => INSTALL_SKIP_BODIES().includes(o.body)) &&
+      // Un turno de pago (renovar, recargar, la referencia o la captura): espera el siguiente.
+      !(msg.kind === "interactive"
+        ? /^(renew|renewref|renewproof|recharge):/.test(msg.replyId)
+        : msg.kind === "text" && (RENEW_WORDS.test(msg.text) || RECHARGE_WORDS.test(msg.text)))
+    ) {
+      const last = outbound.findLastIndex((o) => o.type !== "reaction");
+      const target = outbound[last];
+      const withInvite = target ? withInstallInvite(target) : null;
+      if (
+        withInvite &&
+        (await installInviteDue(tx, ctx, started)) &&
+        !(await paymentTouched(tx, ctx, started))
+      ) {
+        outbound[last] = withInvite;
+        route.toolCalls = [
+          ...route.toolCalls,
+          { name: INSTALL_INVITE_MARK, args: { via: "reply" } },
+        ];
+      }
+    }
     for (const [i, out] of outbound.entries()) {
       // El costo y los tokens del turno van solo en la primera burbuja (BUG-1, jpsoftwaredev#24):
       // copiados en cada una, un turno de 2 burbujas contaba doble en el tope de la prueba, el
@@ -869,6 +917,13 @@ async function handleSignupMessage(
       await recordSignupShown(deps.db, shown, shown, now());
     } catch (err) {
       log.warn({ err: errMsg(err) }, "registro: aviso del ritmo diario");
+    }
+  // F01 «Fíjame» (A-0057): justo después del último mensaje del registro, una vez por negocio.
+  if (result.created && lastOk)
+    try {
+      await sendPinVideo(deps.db, meta, deps.pinVideo, result.created, e164, now(), log);
+    } catch (err) {
+      log.warn({ err: errMsg(err) }, "registro: F01");
     }
   // Contadores (US-SR-10): los envíos del registro no van a `message` y sí al cupo de Meta.
   try {
@@ -1538,6 +1593,9 @@ async function routeMessage(
           ),
         ]);
       if (keyword === "close") return closeToday(tx, deps, ctx);
+      // «instalar», «app», «descargar» (A-0059): el enlace a /instalar. No es la invitación.
+      if (ctx.role === "owner" && isInstallAsk(msg.text) && (await habitSettings(tx)).installInvite)
+        return none([es.installAskReply()]);
       if (keyword === "delete") return deleteLast(tx, deps, ctx, msg);
       // «mis recordatorios» (hábitos US-308): la lista, sin la IA.
       if (isReminderListAsk(msg.text) && (await habitSettings(tx)).reminders) {

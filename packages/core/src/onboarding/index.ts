@@ -1,5 +1,6 @@
 export * from "./chat-signup";
 export * from "./erase";
+export * from "./pin-video";
 export * from "./reask-batch";
 export * from "./register";
 export * from "./signup-batch";

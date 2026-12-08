@@ -41,10 +41,12 @@ export default async function AdminInterruptores({
     nightRotation: h.nightRotation,
     reengageTemplate: h.reengageTemplate,
     cadence: h.cadence,
+    installInvite: h.installInvite,
     inWindow: r.inWindow,
     template: r.template,
     viaTemplate: r.inWindowVia === "template",
     signupFast: f.fast,
+    pinVideo: f.pinVideo,
   };
   return (
     <InterruptoresView

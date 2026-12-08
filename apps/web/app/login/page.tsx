@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { RoccoMark, RoccoMarkSmall } from "@/app/rocco-mark";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { sendMagicLink, signInWithGoogle } from "./actions";
+import { sendMagicLink, signInWithGoogle, verifyLoginCodeAction } from "./actions";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -14,6 +14,8 @@ const ERRORS: Record<string, string> = {
   enlace: "Ese enlace ya no sirve. Pide uno nuevo.",
   google: "No pudimos entrar con Google. Inténtalo de nuevo o usa tu correo.",
   google_cancelado: "No se completó la entrada con Google. Puedes intentarlo otra vez.",
+  codigo: "Código incorrecto o vencido",
+  intentos: "Demasiados intentos. Espera 15 minutos y vuelve a intentarlo.",
 };
 
 export default async function LoginPage({
@@ -66,6 +68,26 @@ export default async function LoginPage({
                 Te enviamos un enlace para entrar. Sirve por 15 minutos y solo una vez. Si no llega
                 en un minuto, mira en spam.
               </p>
+              {error ? <div className="notice err">{error}</div> : null}
+              <form action={verifyLoginCodeAction} className="auth-form">
+                <label className="field">
+                  <span>¿Estás en la app? Escribe el código del correo</span>
+                  <input
+                    className="input"
+                    type="text"
+                    name="code"
+                    required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9 ]{6,7}"
+                    maxLength={7}
+                    placeholder="123456"
+                  />
+                </label>
+                <button className="btn block" type="submit">
+                  Entrar con el código
+                </button>
+              </form>
               <a className="btn secondary block" href="/login">
                 Pedir otro enlace
               </a>

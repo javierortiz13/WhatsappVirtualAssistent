@@ -25,6 +25,10 @@ export const APPROVALS = {
   "A-0055": { status: "approved" },
   /** Registro rápido v3 (fundador 07/12, sin la prueba manual). */
   "A-0058": { status: "approved" },
+  /** Video «Fíjame» después del registro (aprobado, 08/12). */
+  "A-0057": { status: "approved" },
+  /** Invitación a instalar Rocco, /instalar y +20 puntos (08/12): pendiente. */
+  "A-0059": { status: "pending" },
 } as const satisfies Record<string, { status: ApprovalStatus; target?: string }>;
 
 export type ApprovalId = keyof typeof APPROVALS;
@@ -43,10 +47,12 @@ export type AdminFlagKey =
   | "nightRotation"
   | "reengageTemplate"
   | "cadence"
+  | "installInvite"
   | "inWindow"
   | "template"
   | "viaTemplate"
-  | "signupFast";
+  | "signupFast"
+  | "pinVideo";
 
 /** Grupo = la server action que lo guarda. */
 export type FlagGroup = "habits" | "rewards" | "rescue" | "signupFlow";
@@ -156,6 +162,15 @@ export const FLAG_RULES: readonly FlagRule[] = [
     approval: "A-0055",
   },
   {
+    key: "installInvite",
+    group: "habits",
+    section: "Hábito",
+    title: "Invitación a instalar Rocco",
+    desc: "Una vez, en los días 1–2 después del registro y dentro de la ventana de 24 h: el enlace a /instalar. También la tarjeta «Instálame en tu teléfono» en /inicio y los +20 puntos al abrir el panel como app.",
+    needs: ["xp"],
+    approval: "A-0059",
+  },
+  {
     key: "xp",
     group: "rewards",
     section: "Puntos e invitaciones",
@@ -211,6 +226,14 @@ export const FLAG_RULES: readonly FlagRule[] = [
     title: "Registro rápido",
     desc: "Nombre del perfil, para qué, negocio y moneda; sin categorías ni presupuesto. Para probar sin encenderlo: SIGNUP_FAST_NUMBERS en el worker.",
     approval: "A-0058",
+  },
+  {
+    key: "pinVideo",
+    group: "signupFlow",
+    section: "Registro",
+    title: "Video «Fíjame»",
+    desc: "Una vez por negocio, justo después del último mensaje del registro: el video para fijar el chat (o la imagen, si el video falla). Solo al dueño.",
+    approval: "A-0057",
   },
 ];
 

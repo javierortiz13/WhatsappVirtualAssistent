@@ -1,9 +1,11 @@
+import { readFile } from "node:fs/promises";
 import {
   AnthropicLlmClient,
   createAgent,
   createBillReader,
   createReceiptReader,
   DeepgramClient,
+  PIN_VIDEO_FILES,
   type ProcessDeps,
   ResendMailer,
   SupabaseAuthAdmin,
@@ -110,6 +112,13 @@ async function main() {
     bills,
     store,
     log,
+    // F01 «Fíjame» (A-0057): el video y la imagen viven en el repo (sha256 en assets/README).
+    pinVideo: {
+      load: async (kind) =>
+        new Uint8Array(
+          await readFile(new URL(`../assets/${PIN_VIDEO_FILES[kind].name}`, import.meta.url)),
+        ),
+    },
     config: {
       assistantName: env.ASSISTANT_NAME,
       dashboardUrl: env.DASHBOARD_URL,

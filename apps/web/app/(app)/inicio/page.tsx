@@ -19,16 +19,19 @@ import {
   streakFor,
 } from "@caja/core";
 import { monthNameEs } from "@caja/core/domain";
-import { rows, schema, sql, withTenant } from "@caja/db";
+import { eq, rows, schema, sql, withTenant } from "@caja/db";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { accountKindLine, accountMoney } from "@/lib/accounts";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { INSTALL_CARD_COOKIE } from "@/lib/install";
 import { BOT_FEATURES } from "@/lib/onboarding";
 import { monthBounds, movementsBetween, todayInCaracas, totalsBetween } from "@/lib/queries";
 import { requireTenant } from "@/lib/session";
 import { CashNote } from "../cash-note";
 import { IconWallet } from "../icons";
+import { InstallCard } from "../install-card";
 import { MovementRowView } from "../movements-list";
 import { StreakCard } from "../streak-card";
 
@@ -82,6 +85,20 @@ export default async function Inicio({
   const streak = habits.streakLine
     ? await withTenant(db(), tenant.id, (tx) => streakFor(tx, tenant.id, new Date()))
     : null;
+  // A-0059: la tarjeta para instalar, con su interruptor y `xp`, al dueño, sin los +20 todavía
+  // y sin haberla cerrado (cookie de 30 días). El modo app lo revisa el navegador.
+  const showInstallCard =
+    habits.installInvite &&
+    habits.xp &&
+    tenant.role === "owner" &&
+    !(await cookies()).get(INSTALL_CARD_COOKIE) &&
+    !(await withTenant(db(), tenant.id, async (tx) => {
+      const [t] = await tx
+        .select({ at: schema.tenant.appInstalledAt })
+        .from(schema.tenant)
+        .where(eq(schema.tenant.id, tenant.id));
+      return Boolean(t?.at);
+    }));
   // Próximos recordatorios (hábitos US-309): los 3 más cercanos, solo al dueño.
   const nextReminders =
     habits.reminders && tenant.role === "owner"
@@ -219,6 +236,8 @@ export default async function Inicio({
       </section>
 
       {streak ? <StreakCard streak={streak} personal={progress.personal} /> : null}
+      {/* A-0059: «Instálame en tu teléfono · +20 puntos», sin los puntos y sin cerrarla en 30 días. */}
+      {showInstallCard ? <InstallCard /> : null}
       {/* P4 (US-427): «Mis logros», con `habits.xp` y solo para el dueño. */}
       {habits.xp && tenant.role === "owner" ? (
         <a className="card link" href="/logros">

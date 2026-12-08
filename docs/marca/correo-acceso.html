@@ -3,6 +3,9 @@
   Va igual en "Confirm signup" y en "Magic Link". Asunto: Tu enlace para entrar a Rocco 🐾
   No cambies /auth/confirm?token_hash={{ .TokenHash }}&type=email: hace que el enlace sirva
   aunque se abra en otro dispositivo. {{ .SiteURL }} es la Site URL (https://holarocco.com).
+  08/12 (agencia): el mismo correo trae el código de 6 dígitos ({{ .Token }}), con el mismo
+  vencimiento, para entrar desde la app instalada en iPhone (que no comparte sesión con Safari).
+  Se cambia en Supabase el mismo día del deploy del campo del código en /login, nunca antes.
 -->
 <div style="background:#f4efe6;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#12302a">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px">
@@ -15,6 +18,7 @@
           <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
              style="display:inline-block;background:#0f7b5f;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:999px">Entrar a Rocco</a>
         </p>
+        <p style="margin:0 0 24px;font-size:16px;line-height:1.5;color:#4b5a55">O escribe este código: <strong style="font-size:22px;letter-spacing:4px;color:#12302a">{{ .Token }}</strong></p>
         <p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#4b5a55">El enlace sirve por 15 minutos y una sola vez. Lo puedes abrir en otro teléfono o computadora.</p>
         <p style="margin:0;font-size:14px;line-height:1.5;color:#4b5a55">Si no lo pediste tú, tranqui: ignora este correo y no pasa nada.</p>
       </td>

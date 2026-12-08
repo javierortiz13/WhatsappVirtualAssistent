@@ -26,10 +26,12 @@ const OFF: FlagState = {
   nightRotation: false,
   reengageTemplate: false,
   cadence: false,
+  installInvite: false,
   inWindow: false,
   template: false,
   viaTemplate: false,
   signupFast: false,
+  pinVideo: false,
 };
 /** Producción el 08/11: hábito encendido, P4 apagado. */
 const PROD: FlagState = {

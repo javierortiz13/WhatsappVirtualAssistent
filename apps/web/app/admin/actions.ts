@@ -101,10 +101,12 @@ async function currentFlags(): Promise<FlagState> {
     nightRotation: h.nightRotation,
     reengageTemplate: h.reengageTemplate,
     cadence: h.cadence,
+    installInvite: h.installInvite,
     inWindow: r.inWindow,
     template: r.template,
     viaTemplate: r.inWindowVia === "template",
     signupFast: f.fast,
+    pinVideo: f.pinVideo,
   };
 }
 
@@ -478,6 +480,8 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
   const reengageTemplate = formData.get("reengage_template") === "on";
   // Ritmo diario v2 (A-0055).
   const cadence = formData.get("cadence") === "on";
+  // Invitación a instalar Rocco (A-0059).
+  const installInvite = formData.get("install_invite") === "on";
   // Avisos va primero (PRD hábitos §6) y no se apaga; el mensaje para todos va con el aviso de
   // las 8 pm; encender uno con aprobación pide su código exacto (rediseño 08/11, `admin/flags`).
   const flagsBefore = await currentFlags();
@@ -495,6 +499,7 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
       nightRotation,
       reengageTemplate,
       cadence,
+      installInvite,
     },
     approvalCode(formData),
   );
@@ -523,6 +528,7 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
         nightRotation,
         reengageTemplate,
         cadence,
+        installInvite,
       },
       admin.email,
       new Date(),
@@ -920,21 +926,22 @@ export async function cancelBatchAction(): Promise<void> {
 }
 
 /**
- * Registro rápido (29/10): interruptor para todos los números nuevos. No se enciende hasta que la
- * agencia apruebe los textos (`admin/flags`, «Textos en revisión»); apagarlo siempre se puede.
+ * Interruptores del registro: el registro rápido (A-0058) y el video «Fíjame» (A-0057). Encender
+ * pide el código de su aprobación; apagar siempre se puede.
  */
 export async function saveSignupFlowAction(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
   const signupFast = formData.get("fast") === "on";
+  const pinVideo = formData.get("pin_video") === "on";
   const flagsBefore = await currentFlags();
   const check = validateFlagSave(
     flagsBefore,
-    { ...flagsBefore, signupFast },
+    { ...flagsBefore, signupFast, pinVideo },
     approvalCode(formData),
   );
   if (!check.ok) redirect(`/admin/interruptores?error=${FLAG_ERROR[check.error]}`);
   try {
-    await saveSignupFlowSettings(db(), { fast: signupFast }, admin.email, new Date());
+    await saveSignupFlowSettings(db(), { fast: signupFast, pinVideo }, admin.email, new Date());
   } catch (err) {
     console.error(
       JSON.stringify({ level: "error", msg: "admin registro rápido", detail: errorText(err) }),

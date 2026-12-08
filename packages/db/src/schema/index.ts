@@ -121,6 +121,8 @@ export const tenant = app.table(
     extraMonth: text("extra_month"),
     /** Mes en que ya se avisó el 80 % del tope. */
     capWarnedMonth: text("cap_warned_month"),
+    /** 0041 (A-0059): primera vez que abrió el panel como app instalada (+20 puntos, una vez). */
+    appInstalledAt: timestamp("app_installed_at", { withTimezone: true }),
     /** Encuesta de precio (día 10) y resumen de valor (día 12). */
     surveySentAt: timestamp("survey_sent_at", { withTimezone: true }),
     valueSentAt: timestamp("value_sent_at", { withTimezone: true }),

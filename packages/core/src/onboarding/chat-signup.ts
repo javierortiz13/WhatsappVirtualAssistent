@@ -105,27 +105,37 @@ export type SignupConfig = {
 
 const FLOW_KEY = "signup_flow";
 
-/** Registro rápido (29/10): apagado por defecto hasta que redacción y cumplimiento aprueben. */
-export async function signupFlowSettings(db: Queryable): Promise<{ fast: boolean }> {
+export type SignupFlowSettings = {
+  /** Registro rápido (29/10, A-0058). */
+  fast: boolean;
+  /** Video «Fíjame» después del último mensaje del registro (A-0057). */
+  pinVideo: boolean;
+};
+
+/** Los interruptores del registro: todos apagados por defecto. */
+export async function signupFlowSettings(db: Queryable): Promise<SignupFlowSettings> {
   const [r] = await db
     .select({ value: schema.appSetting.value })
     .from(schema.appSetting)
     .where(eq(schema.appSetting.key, FLOW_KEY));
-  return { fast: (r?.value as { fast?: unknown } | undefined)?.fast === true };
+  const v = (r?.value ?? {}) as { fast?: unknown; pinVideo?: unknown };
+  return { fast: v.fast === true, pinVideo: v.pinVideo === true };
 }
 
+/** Guarda junto a lo que ya hubiera (un interruptor nuevo no apaga los otros). */
 export async function saveSignupFlowSettings(
   db: Queryable,
-  next: { fast: boolean },
+  next: Partial<SignupFlowSettings>,
   actor: string,
   now: Date,
 ): Promise<void> {
+  const value = { ...(await signupFlowSettings(db)), ...next };
   await db
     .insert(schema.appSetting)
-    .values({ key: FLOW_KEY, value: next, updatedAt: now, updatedBy: actor })
+    .values({ key: FLOW_KEY, value, updatedAt: now, updatedBy: actor })
     .onConflictDoUpdate({
       target: schema.appSetting.key,
-      set: { value: next, updatedAt: now, updatedBy: actor },
+      set: { value, updatedAt: now, updatedBy: actor },
     });
 }
 
