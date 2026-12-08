@@ -80,9 +80,12 @@ describe("/instalar: textos finales y la línea de puntos", () => {
       "Toca «Instalar».",
     ]);
     expect(IOS_STEPS).toEqual([
-      "Toca Compartir: el cuadrito con la flecha hacia arriba.",
-      "Baja y toca «Agregar a inicio».",
+      "Toca ≡ junto a la dirección.",
+      "Toca «Compartir».",
+      "Desliza hacia arriba.",
+      "Toca «Agregar a pantalla de inicio».",
       "Toca «Agregar».",
+      "Ábreme desde el ícono.",
     ]);
     expect(INSTALL_WA_SHARE).toBe("https://wa.me/?text=holarocco.com%2Finstalar");
   });

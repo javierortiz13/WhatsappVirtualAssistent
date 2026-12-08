@@ -53,10 +53,14 @@ export const ANDROID_STEPS = [
   "Toca «Instalar».",
 ];
 
+/** Los 6 pasos del video F02 de iPhone (Safari nuevo), como los muestra el video. */
 export const IOS_STEPS = [
-  "Toca Compartir: el cuadrito con la flecha hacia arriba.",
-  "Baja y toca «Agregar a inicio».",
+  "Toca ≡ junto a la dirección.",
+  "Toca «Compartir».",
+  "Desliza hacia arriba.",
+  "Toca «Agregar a pantalla de inicio».",
   "Toca «Agregar».",
+  "Ábreme desde el ícono.",
 ];
 
 /** Lo que le toca a este teléfono (`installMode`): botón, pasos o el aviso de abrirlo en Safari. */

@@ -3,7 +3,7 @@
  * - `installed`: ya abierto como app (`display-mode: standalone` o `navigator.standalone`).
  * - `android_prompt`: Android con `beforeinstallprompt` (botón «Instalar Rocco»).
  * - `android_steps`: Android sin ese evento (menú ⋮ → «Instalar app»).
- * - `ios_safari`: iPhone o iPad en Safari (Compartir → «Agregar a inicio»).
+ * - `ios_safari`: iPhone o iPad en Safari (≡ → «Compartir» → «Agregar a pantalla de inicio»).
  * - `ios_inapp`: iPhone dentro de WhatsApp, Instagram u otro navegador que no es Safari.
  * - `desktop`: computadora («Esto se hace desde tu teléfono»).
  */
