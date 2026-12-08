@@ -27,8 +27,8 @@ export const APPROVALS = {
   "A-0058": { status: "approved" },
   /** Video «Fíjame» después del registro (aprobado, 08/12). */
   "A-0057": { status: "approved" },
-  /** Invitación a instalar Rocco, /instalar y +20 puntos (08/12): pendiente. */
-  "A-0059": { status: "pending" },
+  /** Invitación a instalar Rocco, /instalar y +20 puntos (fundador «1a», 08/12). */
+  "A-0059": { status: "approved" },
 } as const satisfies Record<string, { status: ApprovalStatus; target?: string }>;
 
 export type ApprovalId = keyof typeof APPROVALS;

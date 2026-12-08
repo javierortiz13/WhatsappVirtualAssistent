@@ -185,6 +185,20 @@ describe("los que no se tocan", () => {
     });
   });
 
+  it("invitación a instalar (A-0059, «1a» 08/12): aprobada; se enciende con su código y con xp", () => {
+    expect(APPROVALS["A-0059"].status).toBe("approved");
+    expect(ruleOf("installInvite")).toMatchObject({ approval: "A-0059", needs: ["xp"] });
+    expect(ruleOf("installInvite").blocked).toBeUndefined();
+    const withXp = { ...PROD, xp: true };
+    expect(applyFlagChange(withXp, "installInvite", true, "A-0059")).toMatchObject({ ok: true });
+    expect(applyFlagChange(withXp, "installInvite", true, null)).toMatchObject({ ok: false });
+    expect(validateFlagSave(withXp, { ...withXp, installInvite: true }, "A-0059")).toMatchObject({
+      ok: true,
+    });
+    // Sigue apagado por defecto: lo enciende el fundador en /admin.
+    expect(HABIT_DEFAULTS.installInvite).toBe(false);
+  });
+
   it("cada aprobación que pide un interruptor está en la lista fija", () => {
     for (const r of FLAG_RULES) if (r.approval) expect(APPROVALS[r.approval]).toBeDefined();
   });
