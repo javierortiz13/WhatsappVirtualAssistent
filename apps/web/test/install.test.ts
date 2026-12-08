@@ -1,5 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installMode } from "../lib/install";
+import { ANDROID_STEPS, InstallView, IOS_STEPS } from "../app/instalar/install-view";
+import { INSTALL_VIDEOS, INSTALL_WA_SHARE, installMode, installPointsLine } from "../lib/install";
 
 /** /instalar (A-0059): la detección, y la acción del modo app (con sesión y en standalone). */
 const UA = {
@@ -41,6 +45,63 @@ describe("installMode: los 6 casos", () => {
   it("computadora → ábrelo desde tu teléfono", () => {
     expect(m(UA.desktop)).toBe("desktop");
     expect(m(UA.ipadAsMac)).toBe("desktop");
+  });
+});
+
+describe("/instalar: textos finales y la línea de puntos", () => {
+  const view = (pointsLine: string | null) =>
+    renderToStaticMarkup(createElement(InstallView, { loggedIn: false, pointsLine }));
+
+  it("la línea de puntos solo con installInvite y xp encendidos", () => {
+    const line = "La primera vez que me abras desde el ícono te sumo +20 puntos.";
+    expect(installPointsLine({ installInvite: true, xp: true }, 20)).toBe(line);
+    expect(installPointsLine({ installInvite: false, xp: true }, 20)).toBeNull();
+    expect(installPointsLine({ installInvite: true, xp: false }, 20)).toBeNull();
+    expect(installPointsLine({ installInvite: false, xp: false }, 20)).toBeNull();
+    expect(view(line)).toContain(line);
+    expect(view(null)).not.toContain("te sumo");
+  });
+
+  it("arriba y abajo, siempre", () => {
+    const html = view(null);
+    expect(html).toContain("<h1>Ponme en tu pantalla de inicio</h1>");
+    expect(html).toContain(
+      "Así entras a tu panel con un toque, como una app. No hace falta ninguna tienda de apps.",
+    );
+    expect(html).toContain(
+      "Si te pide entrar, escribe el código de 6 dígitos que te llega por correo.",
+    );
+  });
+
+  it("los pasos, palabra por palabra", () => {
+    expect(ANDROID_STEPS).toEqual([
+      "Toca ⋮ arriba a la derecha.",
+      "Toca «Instalar app» (en algunos teléfonos dice «Agregar a la pantalla principal»).",
+      "Toca «Instalar».",
+    ]);
+    expect(IOS_STEPS).toEqual([
+      "Toca Compartir: el cuadrito con la flecha hacia arriba.",
+      "Baja y toca «Agregar a inicio».",
+      "Toca «Agregar».",
+    ]);
+    expect(INSTALL_WA_SHARE).toBe("https://wa.me/?text=holarocco.com%2Finstalar");
+  });
+
+  it("los 2 videos y sus pósters están en public/instalar", () => {
+    for (const v of [INSTALL_VIDEOS.android, INSTALL_VIDEOS.ios])
+      for (const f of [v.src, v.poster])
+        expect(existsSync(new URL(`../public${f}`, import.meta.url))).toBe(true);
+  });
+
+  it("título y descripción de la página", () => {
+    const page = readFileSync(new URL("../app/instalar/page.tsx", import.meta.url), "utf8").replace(
+      /\s+/g,
+      " ",
+    );
+    expect(page).toContain('title: { absolute: "Instala Rocco en tu teléfono" }');
+    expect(page).toContain(
+      '"Pon a Rocco en la pantalla de inicio de tu teléfono y entra a tu panel con un toque."',
+    );
   });
 });
 

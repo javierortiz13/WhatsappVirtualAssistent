@@ -7,10 +7,10 @@ const ONCE_KEY = "rocco_app_installed_checked";
 
 /**
  * A-0059: en cualquier página del panel, si está abierto como app instalada, avisa al servidor
- * una vez por pestaña. Si esta vez se ganaron los +20, el aviso «¡Listo! +20 puntos por
- * instalarme 🐾».
+ * una vez por pestaña. Si esta vez se ganaron los puntos, el aviso «¡Listo, ya me tienes en tu
+ * pantalla! +20 puntos 🐾».
  */
-export function InstallMark() {
+export function InstallMark({ points }: { points: number }) {
   const [toast, setToast] = useState(false);
   useEffect(() => {
     const standalone =
@@ -38,7 +38,7 @@ export function InstallMark() {
   if (!toast) return null;
   return (
     <div className="notice ok install-toast" role="status">
-      ¡Listo! +20 puntos por instalarme 🐾
+      ¡Listo, ya me tienes en tu pantalla! +{points} puntos 🐾
     </div>
   );
 }

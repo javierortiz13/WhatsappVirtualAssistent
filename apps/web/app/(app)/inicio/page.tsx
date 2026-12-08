@@ -16,6 +16,7 @@ import {
   netWorth,
   openReminders,
   ownerPhone,
+  POINT_RULES,
   streakFor,
 } from "@caja/core";
 import { monthNameEs } from "@caja/core/domain";
@@ -236,8 +237,8 @@ export default async function Inicio({
       </section>
 
       {streak ? <StreakCard streak={streak} personal={progress.personal} /> : null}
-      {/* A-0059: «Instálame en tu teléfono · +20 puntos», sin los puntos y sin cerrarla en 30 días. */}
-      {showInstallCard ? <InstallCard /> : null}
+      {/* A-0059: «Instálame en tu teléfono», hasta ganar los puntos o cerrarla (30 días). */}
+      {showInstallCard ? <InstallCard points={POINT_RULES.app_installed} /> : null}
       {/* P4 (US-427): «Mis logros», con `habits.xp` y solo para el dueño. */}
       {habits.xp && tenant.role === "owner" ? (
         <a className="card link" href="/logros">

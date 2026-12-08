@@ -1,4 +1,5 @@
 import { GRACE_DAYS, TRIAL_DAYS, TRIAL_MESSAGES } from "../billing/plans";
+import { POINT_RULES } from "../billing/rewards";
 import {
   addDays,
   asIsoDate,
@@ -2764,18 +2765,18 @@ export const INSTALL_URL =
   "https://holarocco.com/instalar?utm_source=whatsapp&utm_medium=bot&utm_campaign=instalar";
 
 /**
- * Invitación a instalar (A-0059). BORRADOR de la agencia: Contenido manda el final antes del OK.
- * El enlace lleva las marcas de la campaña.
+ * Invitación a instalar (A-0059), texto final de Contenido. El enlace va en su propia línea, con
+ * las marcas de la campaña.
  */
 export function installInviteLine(): string {
-  return `¿Me quieres más a mano? Ponme en tu pantalla de inicio y entra a tu panel con un toque, como una app. Te sumo *+20 puntos* la primera vez que me abras desde ahí 🐾 ${INSTALL_URL}`;
+  return `¿Me quieres más a mano? Ponme en la pantalla de inicio de tu teléfono y entra a tu panel con un toque, como una app. La primera vez que me abras desde ahí te sumo *+${POINT_RULES.app_installed} puntos* 🐾\n${INSTALL_URL}`;
 }
 
-/** Respuesta a «instalar», «app» o «descargar» (BORRADOR). No cuenta como la invitación. */
+/** Respuesta a «instalar», «app» o «descargar» (texto final). No cuenta como la invitación. */
 export function installAskReply(): Outbound {
   return {
     type: "text",
-    body: `Aquí te explico cómo ponerme en tu pantalla de inicio: ${INSTALL_URL}`,
+    body: `Te explico cómo ponerme en tu pantalla de inicio, paso a paso: ${INSTALL_URL}`,
   };
 }
 

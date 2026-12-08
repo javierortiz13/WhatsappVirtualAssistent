@@ -74,10 +74,36 @@ describe("código de 6 dígitos", () => {
     expect(f.keys.join(" ")).not.toMatch(/ana|x\.com|1\.2\.3\.4/);
   });
 
-  it("la IP es el primer salto de x-forwarded-for", () => {
+  it("la IP es la que pone Vercel; un x-forwarded-for falso adelante no cuenta", () => {
     const h = (v: Record<string, string>) => ({ get: (n: string) => v[n] ?? null });
-    expect(clientIp(h({ "x-forwarded-for": "5.6.7.8, 10.0.0.1" }))).toBe("5.6.7.8");
+    // El cliente manda «6.6.6.6» y Vercel agrega la IP real.
+    expect(
+      clientIp(
+        h({
+          "x-forwarded-for": "6.6.6.6, 5.6.7.8",
+          "x-vercel-forwarded-for": "5.6.7.8",
+          "x-real-ip": "5.6.7.8",
+        }),
+      ),
+    ).toBe("5.6.7.8");
+    // Sin los headers de Vercel: el último salto, nunca el primero.
+    expect(clientIp(h({ "x-forwarded-for": "6.6.6.6, 5.6.7.8" }))).toBe("5.6.7.8");
     expect(clientIp(h({ "x-real-ip": "5.6.7.9" }))).toBe("5.6.7.9");
     expect(clientIp(h({}))).toBeNull();
+  });
+
+  it("el límite por IP no se esquiva cambiando el x-forwarded-for de adelante", async () => {
+    const f = fake({});
+    for (let i = 0; i < LOGIN_CODE_MAX; i++) {
+      const ip = clientIp({
+        get: (n: string) =>
+          ({ "x-forwarded-for": `6.6.6.${i}, 9.9.9.9`, "x-vercel-forwarded-for": "9.9.9.9" })[n] ??
+          null,
+      });
+      await verifyLoginCode({ email: `p${i}@x.com`, token: "000000", ip }, f.deps);
+    }
+    expect(
+      await verifyLoginCode({ email: "otra@x.com", token: "000000", ip: "9.9.9.9" }, f.deps),
+    ).toBe("limited");
   });
 });

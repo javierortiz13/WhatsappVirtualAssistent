@@ -36,8 +36,21 @@ export async function verifyLoginCode(
   return (await deps.verify(input.email, token)) ? "ok" : "bad";
 }
 
-/** La IP de quien entra: el primer salto de `x-forwarded-for` (Vercel) o `x-real-ip`. */
+/**
+ * La IP de quien entra, la que pone Vercel (la web corre ahí), nunca la que manda el cliente:
+ * - `x-vercel-forwarded-for`: la escribe el borde de Vercel con la IP pública de quien conecta y no
+ *   deja pasar la que traiga la petición. Es el header propio de la plataforma y sigue igual aunque
+ *   algún proxy delante reescriba `x-forwarded-for`.
+ * - `x-real-ip`: la misma IP, también escrita por Vercel.
+ * - Si no hay ninguna (fuera de Vercel), el último salto de `x-forwarded-for`, que lo agrega el
+ *   proxy más cercano; el primero lo puede inventar el propio cliente.
+ * De cualquier lista se toma el último valor: el que agregó la plataforma.
+ */
 export function clientIp(h: { get(name: string): string | null }): string | null {
-  const fwd = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return fwd || h.get("x-real-ip") || null;
+  const last = (v: string | null) => v?.split(",").at(-1)?.trim() || null;
+  return (
+    last(h.get("x-vercel-forwarded-for")) ??
+    last(h.get("x-real-ip")) ??
+    last(h.get("x-forwarded-for"))
+  );
 }

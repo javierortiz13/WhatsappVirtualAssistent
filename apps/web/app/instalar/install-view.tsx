@@ -1,62 +1,86 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { INSTALL_VIDEOS, type InstallMode, installMode } from "@/lib/install";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  INSTALL_VIDEOS,
+  INSTALL_WA_SHARE,
+  type InstallMode,
+  type InstallVideo,
+  installMode,
+} from "@/lib/install";
 
 type PromptEvent = Event & { prompt: () => Promise<void> };
 
-/** El video (o su póster mientras Contenido lo entrega): siempre mudo, en línea y en bucle. */
-function Video({ src }: { src: string | null }) {
+/**
+ * El video de F02: mudo, en línea y en bucle. Con `prefers-reduced-motion: reduce`, solo el póster.
+ * Es decorativo (los pasos van debajo como texto), por eso `aria-hidden`.
+ */
+function Video({ video, still }: { video: InstallVideo; still: boolean }) {
+  if (still)
+    // biome-ignore lint/performance/noImgElement: el póster estático, sin optimizar.
+    return <img className="install-video" src={video.poster} alt="" aria-hidden="true" />;
   return (
     <video
       className="install-video"
+      src={video.src}
+      poster={video.poster}
       playsInline
       muted
       loop
       autoPlay
-      poster="/instalar/poster.svg"
+      preload="metadata"
+      aria-hidden="true"
+      tabIndex={-1}
       width={360}
-      height={640}
-      {...(src ? { src } : {})}
+      height={450}
     />
   );
 }
 
-/** Lo que le toca a este teléfono (`installMode`): botón, pasos o el aviso de abrirlo en Safari. */
-export function InstallView({ loggedIn }: { loggedIn: boolean }) {
-  const [mode, setMode] = useState<InstallMode | null>(null);
-  const [prompt, setPrompt] = useState<PromptEvent | null>(null);
-  const [copied, setCopied] = useState(false);
+function Steps({ items }: { items: string[] }) {
+  return (
+    <ol className="stack-sm">
+      {items.map((it) => (
+        <li key={it}>{it}</li>
+      ))}
+    </ol>
+  );
+}
 
-  useEffect(() => {
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    const detect = (hasPrompt: boolean) =>
-      setMode(
-        installMode({
-          ua: navigator.userAgent,
-          standalone,
-          hasPrompt,
-          touch: navigator.maxTouchPoints > 1,
-        }),
-      );
-    detect(false);
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setPrompt(e as PromptEvent);
-      detect(true);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
-  }, []);
+export const ANDROID_STEPS = [
+  "Toca ⋮ arriba a la derecha.",
+  "Toca «Instalar app» (en algunos teléfonos dice «Agregar a la pantalla principal»).",
+  "Toca «Instalar».",
+];
+
+export const IOS_STEPS = [
+  "Toca Compartir: el cuadrito con la flecha hacia arriba.",
+  "Baja y toca «Agregar a inicio».",
+  "Toca «Agregar».",
+];
+
+/** Lo que le toca a este teléfono (`installMode`): botón, pasos o el aviso de abrirlo en Safari. */
+function ModeBody({
+  mode,
+  prompt,
+  onInstall,
+  loggedIn,
+  still,
+}: {
+  mode: InstallMode | null;
+  prompt: PromptEvent | null;
+  onInstall: () => void;
+  loggedIn: boolean;
+  still: boolean;
+}): ReactNode {
+  const [copied, setCopied] = useState(false);
 
   if (!mode) return <p className="muted">Un momento…</p>;
 
   if (mode === "installed")
     return (
       <>
-        <h1>Ya me tienes instalado 🐾</h1>
+        <h2>Ya me tienes instalado 🐾</h2>
         {loggedIn ? null : (
           <a className="btn" href="/login">
             Entrar
@@ -68,19 +92,21 @@ export function InstallView({ loggedIn }: { loggedIn: boolean }) {
   if (mode === "desktop")
     return (
       <>
-        <h1>Ábrelo desde tu teléfono</h1>
+        <h2>Esto se hace desde tu teléfono</h2>
         <p className="muted">
-          Abre <strong>holarocco.com/instalar</strong> en tu teléfono y te digo cómo ponerme en tu
-          pantalla de inicio.
+          Abre <strong>holarocco.com/instalar</strong> en el teléfono donde usas WhatsApp.
         </p>
+        <a className="btn" href={INSTALL_WA_SHARE} target="_blank" rel="noopener noreferrer">
+          Mandármelo por WhatsApp
+        </a>
       </>
     );
 
   if (mode === "ios_inapp")
     return (
       <>
-        <h1>Abre este enlace en Safari para instalarme</h1>
-        <p className="muted">Desde aquí no se puede. Copia el enlace y pégalo en Safari.</p>
+        <h2>Ábreme en Safari para instalarme</h2>
+        <p className="muted">Copia el enlace, abre Safari y pégalo arriba.</p>
         <button
           type="button"
           className="btn"
@@ -101,52 +127,90 @@ export function InstallView({ loggedIn }: { loggedIn: boolean }) {
   if (mode === "ios_safari")
     return (
       <>
-        <h1>Instálame en tu iPhone</h1>
-        <ol className="stack-sm">
-          <li>
-            Toca <strong>Compartir</strong> (el cuadro con la flecha hacia arriba).
-          </li>
-          <li>
-            Toca <strong>Agregar a inicio</strong>.
-          </li>
-          <li>
-            Toca <strong>Agregar</strong>.
-          </li>
-        </ol>
-        <Video src={INSTALL_VIDEOS.ios} />
+        <Video video={INSTALL_VIDEOS.ios} still={still} />
+        <Steps items={IOS_STEPS} />
       </>
     );
 
   if (mode === "android_prompt" && prompt)
     return (
       <>
-        <h1>Instálame en tu teléfono</h1>
-        <button
-          type="button"
-          className="btn"
-          onClick={async () => {
-            await prompt.prompt().catch(() => {});
-            setPrompt(null);
-          }}
-        >
+        <button type="button" className="btn" onClick={onInstall}>
           Instalar Rocco
         </button>
-        <Video src={INSTALL_VIDEOS.android} />
+        <p className="muted">¿No te sale el botón? Sigue estos pasos:</p>
+        <Video video={INSTALL_VIDEOS.android} still={still} />
+        <Steps items={ANDROID_STEPS} />
       </>
     );
 
   return (
     <>
-      <h1>Instálame en tu teléfono</h1>
-      <ol className="stack-sm">
-        <li>
-          Toca el menú <strong>⋮</strong> de tu navegador.
-        </li>
-        <li>
-          Toca <strong>Instalar app</strong> o <strong>Agregar a la pantalla principal</strong>.
-        </li>
-      </ol>
-      <Video src={INSTALL_VIDEOS.android} />
+      <Video video={INSTALL_VIDEOS.android} still={still} />
+      <Steps items={ANDROID_STEPS} />
+    </>
+  );
+}
+
+/**
+ * /instalar (A-0059): arriba y abajo lo mismo para todos; en el medio, lo de este teléfono.
+ * `pointsLine` llega null con `installInvite` o `xp` apagados, y entonces no sale.
+ */
+export function InstallView({
+  loggedIn,
+  pointsLine,
+}: {
+  loggedIn: boolean;
+  pointsLine: string | null;
+}) {
+  const [mode, setMode] = useState<InstallMode | null>(null);
+  const [prompt, setPrompt] = useState<PromptEvent | null>(null);
+  const [still, setStill] = useState(false);
+
+  useEffect(() => {
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    setStill(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const detect = (hasPrompt: boolean) =>
+      setMode(
+        installMode({
+          ua: navigator.userAgent,
+          standalone,
+          hasPrompt,
+          touch: navigator.maxTouchPoints > 1,
+        }),
+      );
+    detect(false);
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setPrompt(e as PromptEvent);
+      detect(true);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
+
+  return (
+    <>
+      <h1>Ponme en tu pantalla de inicio</h1>
+      <p className="muted">
+        Así entras a tu panel con un toque, como una app. No hace falta ninguna tienda de apps.
+      </p>
+      <ModeBody
+        mode={mode}
+        prompt={prompt}
+        loggedIn={loggedIn}
+        still={still}
+        onInstall={async () => {
+          await prompt?.prompt().catch(() => {});
+          setPrompt(null);
+        }}
+      />
+      {pointsLine ? <p>{pointsLine}</p> : null}
+      <p className="muted">
+        Si te pide entrar, escribe el código de 6 dígitos que te llega por correo.
+      </p>
     </>
   );
 }

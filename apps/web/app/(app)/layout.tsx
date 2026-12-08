@@ -1,3 +1,4 @@
+import { POINT_RULES } from "@caja/core";
 import type { ReactNode } from "react";
 import { requireTenant } from "@/lib/session";
 import { shellProps } from "@/lib/shell";
@@ -10,7 +11,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <Shell {...(await shellProps(session))}>
       {children}
-      <InstallMark />
+      <InstallMark points={POINT_RULES.app_installed} />
     </Shell>
   );
 }

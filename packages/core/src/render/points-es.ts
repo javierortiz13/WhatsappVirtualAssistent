@@ -413,6 +413,16 @@ export function pointsHowRows(v: { business: boolean; flags: PointsFlags }): {
       rows: [
         { action: "Terminar tu registro", points: `+${p.signup_done}`, rule: "signup_done" },
         { action: "Conectar tu panel", points: `+${p.panel_connected}`, rule: "panel_connected" },
+        ...(v.flags.installInvite
+          ? [
+              {
+                action: "Instalarme en tu teléfono",
+                points: `+${p.app_installed}`,
+                note: "Abriéndome desde el ícono de tu pantalla de inicio.",
+                rule: "app_installed",
+              },
+            ]
+          : []),
         {
           action: "Agregar 2 o más cuentas",
           points: `+${p.accounts_2}`,
@@ -436,16 +446,6 @@ export function pointsHowRows(v: { business: boolean; flags: PointsFlags }): {
                 points: `+${p.employee_joined}`,
                 note: "Cuenta cuando tu empleado acepta.",
                 rule: "employee_joined",
-              },
-            ]
-          : []),
-        ...(v.flags.installInvite
-          ? [
-              {
-                action: "Instalarme en tu teléfono",
-                points: `+${p.app_installed}`,
-                note: "La primera vez que abres tu panel desde la pantalla de inicio.",
-                rule: "app_installed",
               },
             ]
           : []),

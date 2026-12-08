@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { dismissInstallCard } from "./install-actions";
 
 /**
- * /inicio (A-0059): «Instálame en tu teléfono · +20 puntos». El servidor ya revisó el
+ * /inicio (A-0059): «Instálame en tu teléfono», con los puntos de `app_installed`. El servidor ya revisó el
  * interruptor, los puntos y la cookie de 30 días; aquí se esconde si ya está abierto como app.
  */
-export function InstallCard() {
+export function InstallCard({ points }: { points: number }) {
   const [show, setShow] = useState(false);
   useEffect(() => {
     const standalone =
@@ -19,7 +19,9 @@ export function InstallCard() {
   return (
     <section className="card stack-sm install-card">
       <strong>Instálame en tu teléfono</strong>
-      <p className="muted">Entra con un toque y suma +20 puntos.</p>
+      <p className="muted">
+        Entra con un toque, sin buscar el enlace. La primera vez suma +{points} puntos.
+      </p>
       <div>
         <a className="btn" href="/instalar">
           Ver cómo

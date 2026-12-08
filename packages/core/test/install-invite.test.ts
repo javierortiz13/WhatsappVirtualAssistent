@@ -27,7 +27,7 @@ const CASHIER = "584149876543";
 const DAY = 86_400_000;
 const URL_UTM =
   "https://holarocco.com/instalar?utm_source=whatsapp&utm_medium=bot&utm_campaign=instalar";
-const INVITE = `¿Me quieres más a mano? Ponme en tu pantalla de inicio y entra a tu panel con un toque, como una app. Te sumo *+20 puntos* la primera vez que me abras desde ahí 🐾 ${URL_UTM}`;
+const INVITE = `¿Me quieres más a mano? Ponme en la pantalla de inicio de tu teléfono y entra a tu panel con un toque, como una app. La primera vez que me abras desde ahí te sumo *+20 puntos* 🐾\n${URL_UTM}`;
 
 const at = (hh: number, mm: number, dayOffset = 0) => {
   const d = addDays(businessDateOf(new Date()), dayOffset);
@@ -300,7 +300,7 @@ describe("invitación a instalar (A-0059)", () => {
     await registeredDaysAgo(5);
     expect(await send("Instalar")).toBe(es.installAskReply().body);
     expect(es.installAskReply().body).toBe(
-      `Aquí te explico cómo ponerme en tu pantalla de inicio: ${URL_UTM}`,
+      `Te explico cómo ponerme en tu pantalla de inicio, paso a paso: ${URL_UTM}`,
     );
     expect(await send("¿app?")).toBe(es.installAskReply().body);
     expect(await inviteMarks()).toEqual([]);
@@ -403,8 +403,33 @@ describe("invitación a instalar (A-0059)", () => {
         .pointsHowRows({ business: false, flags: { ...flags, installInvite: true } })
         .flatMap((g) => g.rows);
       expect(rows).toContainEqual(
-        expect.objectContaining({ action: "Instalarme en tu teléfono", points: "+20" }),
+        expect.objectContaining({
+          action: "Instalarme en tu teléfono",
+          points: "+20",
+          note: "Abriéndome desde el ícono de tu pantalla de inicio.",
+        }),
       );
+      // En el panel va justo después de «Conectar tu panel».
+      const actions = rows.map((r) => r.action);
+      expect(actions[actions.indexOf("Conectar tu panel") + 1]).toBe("Instalarme en tu teléfono");
+      // En el chat, en la misma línea de «Una sola vez» que «conectar tu panel», sin pasar de 1.024.
+      // Con `referrals` (Invitaciones, apagado por la agencia) y negocio llega a 1.047: a revisar
+      // antes de encender Invitaciones.
+      for (const business of [false, true]) {
+        const all = es.pointsHow({
+          business,
+          flags: { dailyClose: true, reminders: true, referrals: false, installInvite: true },
+        });
+        const line = all.body.split("\n").find((l) => l.includes("conectar tu panel"));
+        expect(line).toContain("instalarme en tu teléfono +20");
+        expect(all.body.length).toBeLessThanOrEqual(1024);
+      }
+      expect(
+        es.pointsHow({
+          business: false,
+          flags: { dailyClose: true, reminders: true, referrals: true, installInvite: true },
+        }).body.length,
+      ).toBeLessThanOrEqual(1024);
     });
   });
 });

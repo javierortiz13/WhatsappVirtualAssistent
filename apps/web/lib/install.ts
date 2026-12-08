@@ -5,7 +5,7 @@
  * - `android_steps`: Android sin ese evento (menú ⋮ → «Instalar app»).
  * - `ios_safari`: iPhone o iPad en Safari (Compartir → «Agregar a inicio»).
  * - `ios_inapp`: iPhone dentro de WhatsApp, Instagram u otro navegador que no es Safari.
- * - `desktop`: computadora («Ábrelo desde tu teléfono»).
+ * - `desktop`: computadora («Esto se hace desde tu teléfono»).
  */
 export type InstallMode =
   | "installed"
@@ -38,8 +38,31 @@ export function installMode(v: {
 export const INSTALL_CARD_COOKIE = "rocco_install_card";
 export const INSTALL_CARD_DAYS = 30;
 
-/** Los videos los entrega Contenido; mientras tanto, solo el póster. */
-export const INSTALL_VIDEOS: { android: string | null; ios: string | null } = {
-  android: null,
-  ios: null,
+/** F02 de Contenido (sha256 en public/instalar/README.md): 1080×1350, mudos, con su póster. */
+export type InstallVideo = { src: string; poster: string };
+export const INSTALL_VIDEOS: { android: InstallVideo; ios: InstallVideo } = {
+  android: {
+    src: "/instalar/rocco-f02-instalar-android.mp4",
+    poster: "/instalar/rocco-f02-instalar-android-poster.png",
+  },
+  ios: {
+    src: "/instalar/rocco-f02-instalar-iphone.mp4",
+    poster: "/instalar/rocco-f02-instalar-iphone-poster.png",
+  },
 };
+
+/** El enlace de «Mandármelo por WhatsApp» (computadora): sin número, elige el chat quien lo abre. */
+export const INSTALL_WA_SHARE = "https://wa.me/?text=holarocco.com%2Finstalar";
+
+/**
+ * La línea de puntos de /instalar: solo con `installInvite` y `xp` encendidos; si no, null y la
+ * línea no sale.
+ */
+export function installPointsLine(
+  flags: { installInvite: boolean; xp: boolean },
+  points: number,
+): string | null {
+  return flags.installInvite && flags.xp
+    ? `La primera vez que me abras desde el ícono te sumo +${points} puntos.`
+    : null;
+}
