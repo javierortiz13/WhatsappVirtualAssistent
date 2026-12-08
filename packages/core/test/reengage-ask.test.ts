@@ -285,20 +285,22 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     );
   });
 
-  it("5A (v3): la tarjeta del primer gasto lleva E3 con «Sí, recuérdame» de tercer botón, sin «No»; nunca aparte", async () => {
+  it("5A (v3): la tarjeta del primer gasto lleva E3 con «Sí, recuérdame» de primer botón, sin «No»; nunca aparte", async () => {
     const before = h.sent.length;
     const card = await h.send("gasté 5$ en café");
-    // Un solo mensaje por turno: «Corregir» · «Deshacer» · «Sí, recuérdame».
+    // Un solo mensaje por turno: «Sí, recuérdame» · «Corregir» · «Deshacer» (orden del 08/12).
     expect(h.sent.length - before).toBe(1);
     expect(card.endsWith(`\n\n${E3}`)).toBe(true);
     expect(h.ids()).toHaveLength(3);
-    expect(h.ids().at(-1)).toBe("pref:reengage_yes");
+    expect(h.ids()[0]).toBe("pref:reengage_yes");
     expect(h.ids()).not.toContain("pref:reengage_no");
     // E3 o E3-n según la hora del gasto (el mismo texto en v3).
     expect(["E3", "E3-n"]).toContain((await askMarks())[0]?.args?.v);
     expect(await askMarks()).toHaveLength(1);
-    // La siguiente ya no la lleva, y sin tocar nada no se guarda nada.
-    await h.send("cambié 100 usdt a 205");
+    // La siguiente ya no la lleva (sus botones, como siempre), y sin tocar nada no se guarda nada.
+    await h.send("gasté 6$ en pan");
+    expect(h.ids()).toHaveLength(2);
+    expect(h.ids()).not.toContain("pref:reengage_yes");
     expect(await askMarks()).toHaveLength(1);
     const p = await phone();
     expect([p.reengageOptInAt, p.reengageDeclinedAt]).toEqual([null, null]);
@@ -309,11 +311,13 @@ describe("E3: la pregunta en la tarjeta guardada", () => {
     await h.send("gasté 5$ en café");
     await firstMovementAt(at(10, 0, -1));
     expect((await h.send("cambié 100 usdt a 205")).endsWith(`\n\n${E3}`)).toBe(true);
-    expect(h.ids().slice(-1)).toEqual(["pref:reengage_yes"]);
+    expect(h.ids()[0]).toBe("pref:reengage_yes");
+    expect(h.ids()).toHaveLength(2);
     expect(await askMarks()).toEqual([{ name: "reengage_ask", args: { v: "E3" } }]);
     await firstMovementAt(at(10, 0, -5));
     expect((await h.send("cambié 100 usdt a 205")).endsWith(`\n\n${E3R}`)).toBe(true);
-    expect(h.ids().slice(-2)).toEqual(["pref:reengage_yes", "pref:reengage_no"]);
+    expect(h.ids()).toHaveLength(3);
+    expect([h.ids()[0], h.ids()[2]]).toEqual(["pref:reengage_yes", "pref:reengage_no"]);
   });
 
   it("primer movimiento de noche (20:26–07:59) → E3-n", async () => {

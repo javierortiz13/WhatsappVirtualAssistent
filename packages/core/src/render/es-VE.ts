@@ -3654,9 +3654,10 @@ export const REENGAGE_ASK_BUTTONS = [
 
 /**
  * La tarjeta guardada con la pregunta E3 v3 (como `withNudgeOffer`). E3 y E3-n (5A, decisión del
- * 04/12): solo «Sí, recuérdame», como tercer botón («Corregir» · «Deshacer» · «Sí, recuérdame»),
- * sin «No»: si no toca nada, no se guarda nada. E3-r: también «No, gracias» si cabe. El cuerpo
- * queda en 1.024 o menos. null si no cabe.
+ * 04/12): solo «Sí, recuérdame», sin «No»: si no toca nada, no se guarda nada. E3-r: también
+ * «No, gracias» si cabe. Desde el 08/12 (agencia) «Sí, recuérdame» va primero: «Sí, recuérdame» ·
+ * «Corregir» · «Deshacer» (y «No, gracias» al final en E3-r). El cuerpo queda en 1.024 o menos.
+ * null si no cabe.
  */
 export function withReengageAsk(card: Outbound, id: ReengageAskId): Outbound | null {
   if (card.type !== "buttons" || card.buttons.length > 2) return null;
@@ -3664,7 +3665,7 @@ export function withReengageAsk(card: Outbound, id: ReengageAskId): Outbound | n
   if (body.length > 1024) return null;
   const [yes, no] = REENGAGE_ASK_BUTTONS;
   const withNo = id === "E3-r" && card.buttons.length <= 1;
-  return { ...card, body, buttons: [...card.buttons, yes, ...(withNo ? [no] : [])] };
+  return { ...card, body, buttons: [yes, ...card.buttons, ...(withNo ? [no] : [])] };
 }
 
 /**

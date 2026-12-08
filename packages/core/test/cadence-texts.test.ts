@@ -161,7 +161,7 @@ describe("E3 v3, E3-sí, E3-reg y las plantillas", () => {
     expect(es.REENGAGE_ASK_LINES).toEqual({ E3: ASK, "E3-n": ASK, "E3-r": ASK, "E3-reg": ASK });
   });
 
-  it("5A: la tarjeta del primer movimiento queda «Corregir» · «Deshacer» · «Sí, recuérdame», sin «No»", () => {
+  it("5A (orden del 08/12): la tarjeta con E3 queda «Sí, recuérdame» · «Corregir» · «Deshacer», sin «No»", () => {
     const card: Outbound = {
       type: "buttons",
       body: "✅ Gasto guardado",
@@ -174,17 +174,23 @@ describe("E3 v3, E3-sí, E3-reg y las plantillas", () => {
       const out = es.withReengageAsk(card, id);
       expect(out?.body).toBe(`✅ Gasto guardado\n\n${ASK}`);
       expect(ids(out as Outbound)).toEqual([
+        ["pref:reengage_yes", "Sí, recuérdame"],
         ["fix:x", "Corregir"],
         ["cancel:x", "Deshacer"],
-        ["pref:reengage_yes", "Sí, recuérdame"],
       ]);
     }
     // E3-r con lugar: también «No, gracias».
     const one: Outbound = { ...card, buttons: [{ id: "cancel:x", title: "Deshacer" }] };
     expect(ids(es.withReengageAsk(one, "E3-r") as Outbound).map((b) => b[1])).toEqual([
-      "Deshacer",
       "Sí, recuérdame",
+      "Deshacer",
       "No, gracias",
+    ]);
+    // E3-r con dos botones: sin «No», «Sí, recuérdame» primero.
+    expect(ids(es.withReengageAsk(card, "E3-r") as Outbound).map((b) => b[1])).toEqual([
+      "Sí, recuérdame",
+      "Corregir",
+      "Deshacer",
     ]);
   });
 

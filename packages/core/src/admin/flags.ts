@@ -14,8 +14,8 @@ export type ApprovalStatus = "approved" | "pending";
  */
 export const APPROVALS = {
   "A-0033": { status: "approved" },
-  "A-0037": { status: "pending" },
-  "A-0038": { status: "pending" },
+  "A-0037": { status: "approved" },
+  "A-0038": { status: "approved" },
   /** Aprobada por el fundador (09/11); vale cuando se cumplan sus condiciones (agencia). */
   "A-0039-T1": { status: "approved" },
   "A-0039-T2": { status: "pending", target: "01/12" },
