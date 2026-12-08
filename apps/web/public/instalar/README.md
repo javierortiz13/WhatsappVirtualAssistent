@@ -7,5 +7,5 @@
 | rocco-f02-instalar-android.mp4 | 72716783417b2a0cffec962d7b86b02323586701117df0be1e412f5c35568ffe |
 | rocco-f02-instalar-android-poster.png | 56efce96f322960ed0a6f05df899101ac632196580c3d32902c647d6a4809137 |
 
-Los dos de iPhone no coinciden con los sha256 del pedido (14d52408… y dc8870a8…): están tal como
-llegaron, a la espera de que la agencia confirme o mande los buenos.
+Los dos de iPhone no coinciden con los sha256 del pedido (14d52408… y dc8870a8…). El fundador
+decidió el 08/12 usar los que él mandó: son estos.
