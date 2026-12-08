@@ -102,6 +102,7 @@ async function currentFlags(): Promise<FlagState> {
     reengageTemplate: h.reengageTemplate,
     cadence: h.cadence,
     installInvite: h.installInvite,
+    casita: h.casita,
     inWindow: r.inWindow,
     template: r.template,
     viaTemplate: r.inWindowVia === "template",
@@ -482,6 +483,8 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
   const cadence = formData.get("cadence") === "on";
   // Invitación a instalar Rocco (A-0059).
   const installInvite = formData.get("install_invite") === "on";
+  // La casita de Rocco v1 (A-0060).
+  const casita = formData.get("casita") === "on";
   // Avisos va primero (PRD hábitos §6) y no se apaga; el mensaje para todos va con el aviso de
   // las 8 pm; encender uno con aprobación pide su código exacto (rediseño 08/11, `admin/flags`).
   const flagsBefore = await currentFlags();
@@ -500,6 +503,7 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
       reengageTemplate,
       cadence,
       installInvite,
+      casita,
     },
     approvalCode(formData),
   );
@@ -529,6 +533,7 @@ export async function saveHabitsAction(formData: FormData): Promise<void> {
         reengageTemplate,
         cadence,
         installInvite,
+        casita,
       },
       admin.email,
       new Date(),

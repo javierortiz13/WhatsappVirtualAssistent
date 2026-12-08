@@ -2438,3 +2438,430 @@ figure.chat-mock {
   z-index: 50;
   max-width: calc(100vw - 32px);
 }
+
+/* ---------------------------------------------------------------- la casita de Rocco v1 (A-0060) */
+/* Mismo tema del panel; las pestañas abajo reemplazan el menú lateral para el dueño. */
+.casita-shell {
+  min-height: 100dvh;
+}
+.casita-content {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+.casita-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #10151c;
+  border-top: 1px solid var(--border-2);
+  padding: 8px 4px calc(10px + env(safe-area-inset-bottom));
+}
+.casita-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 52px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.casita-tab[aria-current="page"] {
+  color: var(--mint);
+  font-weight: 700;
+}
+.casita-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--mint);
+}
+
+/* Casita: barra de arriba, escena, botones y chips. */
+.casita {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.casita-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.casita-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--card-3);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.casita-pill.level {
+  margin-left: auto;
+  color: #e3c79b;
+}
+/* La escena guarda la proporción del diseño (358×420): la pizarra del fondo queda bajo la tasa. */
+.casita-scene {
+  position: relative;
+  aspect-ratio: 358 / 420;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #e8dccb;
+  container-type: inline-size;
+}
+.casita-art,
+.casita-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.casita-bg {
+  object-fit: cover;
+  object-position: center 30%;
+}
+.casita-board {
+  position: absolute;
+  left: 65%;
+  top: 19.6%;
+  width: 25.4%;
+  height: 15%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.1;
+  color: #eaf2ec;
+  font-weight: 700;
+}
+.casita-board .l1 {
+  font-size: clamp(9px, 2.8cqw, 13px);
+  color: #cfe3da;
+  font-weight: 600;
+}
+.casita-board .l2 {
+  font-size: clamp(15px, 5.3cqw, 24px);
+}
+.casita-rocco {
+  position: absolute;
+  left: 6%;
+  bottom: 4%;
+  width: 50%;
+  height: auto;
+}
+.casita-plato {
+  position: absolute;
+  left: 60%;
+  bottom: 5%;
+  width: 26%;
+  height: auto;
+}
+.casita-bebedero {
+  position: absolute;
+  left: 76%;
+  bottom: 13%;
+  width: 22%;
+  height: auto;
+}
+.casita-bubble {
+  position: absolute;
+  top: 31%;
+  left: 8%;
+  max-width: 72%;
+  margin: 0;
+  background: #ffffff;
+  color: #111111;
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 1.25;
+  padding: 9px 14px;
+  border-radius: 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.casita-feed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  border-radius: 16px;
+  background: var(--mint);
+  color: #062018;
+  font-weight: 800;
+  font-size: 19px;
+}
+.casita-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+}
+.casita-btn-form {
+  display: contents;
+}
+.casita-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card-3);
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 15px;
+  text-align: center;
+  cursor: pointer;
+}
+.casita-emoji {
+  font-size: 20px;
+  line-height: 1;
+}
+.casita-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.casita-chip {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.casita-chip-n {
+  color: var(--fg);
+  font-size: 20px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+/* Mi plata, Su closet y Ajustes. */
+.casita-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.casita-h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.casita-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--card);
+  border-radius: 999px;
+  padding: 4px;
+}
+.casita-switch-opt {
+  text-align: center;
+  padding: 10px 0;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--fg-2);
+}
+.casita-switch-opt[aria-current="page"] {
+  color: var(--fg);
+  background: var(--card-3);
+}
+.casita-summary {
+  background: var(--card);
+  border-radius: 24px;
+  padding: 12px 16px 14px;
+}
+.casita-summary hr {
+  border: 0;
+  height: 1px;
+  background: var(--border-2);
+  margin: 6px 0 0;
+}
+.casita-sum-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 15px;
+  color: var(--fg-2);
+}
+.casita-sum-n {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.casita-sum-row.total {
+  padding-top: 10px;
+  color: var(--fg);
+  font-weight: 700;
+  font-size: 16px;
+}
+.casita-sum-n.total {
+  font-size: 28px;
+}
+.casita-compare {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.casita-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.casita-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 64px;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 12px 14px;
+}
+.casita-tile-t {
+  font-size: 16px;
+  font-weight: 700;
+}
+.casita-tile-s {
+  font-size: 12px;
+  color: var(--fg-2);
+  margin-top: 2px;
+}
+.casita-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-top: 4px;
+}
+.casita-section-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.casita-section-link {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--mint);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.casita-level {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--card);
+  border-radius: 20px;
+  padding: 12px 14px;
+}
+.casita-level-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.casita-level .gold {
+  color: #e3c79b;
+}
+.casita-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--card-3);
+  overflow: hidden;
+}
+.casita-bar-fill {
+  display: block;
+  height: 100%;
+  background: #e3c79b;
+  border-radius: 4px;
+}
+.casita-level-foot {
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.casita-group {
+  background: var(--card);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.casita-group h2 {
+  margin: 0;
+  padding: 10px 16px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.casita-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 16px;
+  color: var(--fg);
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  cursor: pointer;
+}
+.casita-group h2 + .casita-row,
+.casita-group > .casita-row:first-child,
+.casita-group > form:first-child .casita-row {
+  border-top: 0;
+}
+.casita-row .what {
+  flex: 1;
+}
+.casita-row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-2);
+}
+.casita-row-sub {
+  font-size: 14px;
+}
+.casita-row.danger {
+  color: #ff8a7a;
+}
+.casita-chip-n.mint,
+.casita-sum-n.mint,
+.casita-page .mint {
+  color: var(--mint);
+}
+.casita-tab:focus-visible,
+.casita-back:focus-visible,
+.casita-feed:focus-visible,
+.casita-btn:focus-visible,
+.casita-chips:focus-visible,
+.casita-tile:focus-visible,
+.casita-row:focus-visible,
+.casita-level:focus-visible,
+.casita-switch-opt:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}

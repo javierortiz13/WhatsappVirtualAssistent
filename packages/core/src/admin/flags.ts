@@ -29,6 +29,8 @@ export const APPROVALS = {
   "A-0057": { status: "approved" },
   /** Invitación a instalar Rocco, /instalar y +20 puntos (fundador «1a», 08/12). */
   "A-0059": { status: "approved" },
+  /** La casita de Rocco v1 (panel nuevo del dueño): pendiente; se prueba solo en el preview. */
+  "A-0060": { status: "pending" },
 } as const satisfies Record<string, { status: ApprovalStatus; target?: string }>;
 
 export type ApprovalId = keyof typeof APPROVALS;
@@ -48,6 +50,7 @@ export type AdminFlagKey =
   | "reengageTemplate"
   | "cadence"
   | "installInvite"
+  | "casita"
   | "inWindow"
   | "template"
   | "viaTemplate"
@@ -169,6 +172,14 @@ export const FLAG_RULES: readonly FlagRule[] = [
     desc: "Una vez, en los días 1–2 después del registro y dentro de la ventana de 24 h: el enlace a /instalar. También la tarjeta «Instálame en tu teléfono» en /inicio y los +20 puntos al abrir el panel como app.",
     needs: ["xp"],
     approval: "A-0059",
+  },
+  {
+    key: "casita",
+    group: "habits",
+    section: "Hábito",
+    title: "La casita de Rocco",
+    desc: "El panel nuevo del dueño: la casita, Mi plata, Su closet y Ajustes, con pestañas abajo. Los empleados siguen con el panel de hoy. En el preview se ve con CASITA_PREVIEW=1.",
+    approval: "A-0060",
   },
   {
     key: "xp",

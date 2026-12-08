@@ -5,6 +5,7 @@ export * from "./install-invite";
 export * from "./lifecycle";
 export * from "./notices";
 export * from "./nudge";
+export * from "./panel-prefix";
 export * from "./points-chat";
 export * from "./prefs";
 export * from "./process";

@@ -24,6 +24,8 @@ import { eq, rows, schema, sql, withTenant } from "@caja/db";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { accountKindLine, accountMoney } from "@/lib/accounts";
+import { casitaData } from "@/lib/casita-data";
+import { casitaMode } from "@/lib/casita-mode";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { INSTALL_CARD_COOKIE } from "@/lib/install";
@@ -31,6 +33,7 @@ import { BOT_FEATURES } from "@/lib/onboarding";
 import { monthBounds, movementsBetween, todayInCaracas, totalsBetween } from "@/lib/queries";
 import { requireTenant } from "@/lib/session";
 import { CashNote } from "../cash-note";
+import { CasitaHome } from "../casita/casita-home";
 import { IconWallet } from "../icons";
 import { InstallCard } from "../install-card";
 import { MovementRowView } from "../movements-list";
@@ -48,7 +51,19 @@ export default async function Inicio({
 }: {
   searchParams: Promise<{ bienvenida?: string; recuperada?: string }>;
 }) {
-  const { tenant } = await requireTenant();
+  const session = await requireTenant();
+  const { tenant } = session;
+  // La casita de Rocco v1 (A-0060): el dueño con la casita ve su casa en vez de este resumen.
+  if (await casitaMode(session)) {
+    const now = new Date();
+    return (
+      <CasitaHome
+        data={await casitaData(tenant.id, session.user.id, now)}
+        now={now}
+        waNumber={env().PLATFORM_WA_NUMBER ?? null}
+      />
+    );
+  }
   const sp = await searchParams;
   const today = todayInCaracas();
   const month = monthBounds(today);

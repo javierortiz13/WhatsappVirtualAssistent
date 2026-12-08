@@ -96,6 +96,8 @@ export type AgentInput =
       afterUnclearReceipt?: UnclearReceipt | null;
       /** El mensaje anterior fue una foto o PDF (hace menos de 2 min): puede ser su descripción. */
       afterMedia?: boolean;
+      /** Vino del botón «Cobré» de la casita (`Cobré: …`, sin el prefijo): es plata que entró. */
+      panelPrefix?: "anotar" | "cobre";
     }
   /** Transcripción de una nota de voz: se trata como texto, pero el movimiento lleva canal `voice`. */
   | { kind: "voice"; text: string; afterUnclearReceipt?: UnclearReceipt | null }

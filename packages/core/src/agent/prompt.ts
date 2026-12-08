@@ -224,6 +224,13 @@ export function unclearReceiptContext(r: UnclearReceipt): string {
 }
 
 /**
+ * «Cobré: …» desde la casita (A-0060): el prefijo ya se quitó. Lo que queda es un ingreso.
+ */
+export function panelIncomeContext(): string {
+  return "Contexto: el usuario tocó «Cobré» en su panel; este mensaje es plata que le entró (un cobro, una venta o un ingreso). Regístralo como ingreso (draft_income_single, o draft_income_day_total si es el total de ventas del día), nunca como gasto. La palabra «Cobré» no va en la descripción. Si no dice el monto, usa ask_clarification preguntando cuánto cobró.";
+}
+
+/**
  * Texto sin monto justo después de una foto que quedó en borrador (03/10, reenvíos: la leyenda
  * llega como mensaje aparte). Es la descripción de esa foto, no un gasto nuevo.
  */

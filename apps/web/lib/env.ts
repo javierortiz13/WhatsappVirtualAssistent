@@ -37,6 +37,16 @@ const Env = z.object({
     .enum(["0", "1"])
     .default("0")
     .transform((v) => v === "1"),
+  /**
+   * La casita de Rocco v1 (A-0060): "1" la muestra al dueño aunque el interruptor esté apagado.
+   * Solo en el entorno Preview de Vercel de la rama `casita`; en producción no hace nada.
+   */
+  CASITA_PREVIEW: z
+    .enum(["0", "1"])
+    .default("0")
+    .transform((v) => v === "1"),
+  /** La pone Vercel: production, preview o development. */
+  VERCEL_ENV: z.string().optional(),
   /** Tarifa de Meta por mensaje de servicio fuera del cupo gratis (ADR-014). */
   META_MSG_RATE_USD: z.coerce.number().default(0.0113),
 });

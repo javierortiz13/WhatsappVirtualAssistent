@@ -61,6 +61,11 @@ export const HABIT_FLAGS = [
    * la ventana; la tarjeta de /inicio y los +20 puntos de `app_installed`. Requiere `xp`.
    */
   "installInvite",
+  /**
+   * La casita de Rocco v1 (A-0060, pendiente): el panel nuevo del dueño. En el preview de la rama
+   * `casita` se ve con CASITA_PREVIEW=1 aunque esté apagado aquí.
+   */
+  "casita",
 ] as const;
 export type HabitFlag = (typeof HABIT_FLAGS)[number];
 export type HabitSettings = Record<HabitFlag, boolean>;
@@ -81,6 +86,7 @@ export const HABIT_DEFAULTS: HabitSettings = {
   reengageTemplate: false,
   cadence: false,
   installInvite: false,
+  casita: false,
 };
 
 /** ¿Corre el recordatorio a su hora (E3)? Con `reengageAsk`, `nudge` y `prefs`. */

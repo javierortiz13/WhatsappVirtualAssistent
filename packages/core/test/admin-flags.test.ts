@@ -27,6 +27,7 @@ const OFF: FlagState = {
   reengageTemplate: false,
   cadence: false,
   installInvite: false,
+  casita: false,
   inWindow: false,
   template: false,
   viaTemplate: false,

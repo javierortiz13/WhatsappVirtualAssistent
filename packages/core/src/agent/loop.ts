@@ -9,6 +9,7 @@ import { type LlmClient, type LlmTurn, LlmUnavailableError } from "./llm";
 import {
   afterMediaContext,
   GLOBAL_SYSTEM,
+  panelIncomeContext,
   reminderContext,
   tenantSystem,
   unclearReceiptContext,
@@ -98,7 +99,11 @@ export function createAgent(opts: AgentOptions): AgentRunner {
             ctx.today,
             pendingDraft,
             waiting,
-            [after ? unclearReceiptContext(after) : describes, reminderContext(ctx, userText)]
+            [
+              after ? unclearReceiptContext(after) : describes,
+              input.kind === "text" && input.panelPrefix === "cobre" ? panelIncomeContext() : null,
+              reminderContext(ctx, userText),
+            ]
               .filter(Boolean)
               .join("\n") || null,
             ctx.categoryExamples ?? [],

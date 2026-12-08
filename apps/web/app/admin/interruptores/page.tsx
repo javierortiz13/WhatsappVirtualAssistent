@@ -42,6 +42,7 @@ export default async function AdminInterruptores({
     reengageTemplate: h.reengageTemplate,
     cadence: h.cadence,
     installInvite: h.installInvite,
+    casita: h.casita,
     inWindow: r.inWindow,
     template: r.template,
     viaTemplate: r.inWindowVia === "template",

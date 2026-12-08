@@ -13,8 +13,12 @@ import {
 import { eq, schema, withTenant } from "@caja/db";
 import type { Metadata } from "next";
 import { dueClass, dueText, planClass } from "@/app/admin/format";
+import { adminEmails } from "@/lib/admin";
+import { casitaMode } from "@/lib/casita-mode";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { requireTenant } from "@/lib/session";
+import { CasitaAjustes } from "../casita/casita-ajustes";
 import {
   IconCard,
   IconChat,
@@ -34,7 +38,8 @@ export const dynamic = "force-dynamic";
 
 /** Portada de ajustes: una tarjeta por sección. Cada una vive en su propia página. */
 export default async function Ajustes() {
-  const { user, tenant } = await requireTenant();
+  const session = await requireTenant();
+  const { user, tenant } = session;
   const { phones, settings, billing, lots, accounts } = await withTenant(
     db(),
     tenant.id,
@@ -55,6 +60,22 @@ export default async function Ajustes() {
   // Avisos de Rocco (hábitos US-205): con su interruptor encendido y solo para el dueño.
   const prefs = tenant.role === "owner" && (await habitSettings(db())).prefs;
   const active = phones.filter((p) => p.status === "active").length;
+  // La casita (A-0060): las filas de A1, cada una a lo que ya existe.
+  if (await casitaMode(session)) {
+    const wa = env().PLATFORM_WA_NUMBER;
+    return (
+      <CasitaAjustes
+        plan={{
+          text: state ? dueText(state) : plan.name,
+          className: state ? dueClass(state) : "",
+        }}
+        pendingPhones={pending}
+        prefs={prefs}
+        assistantUrl={wa ? `https://wa.me/${wa}` : null}
+        isAdmin={adminEmails().includes(user.email.toLowerCase())}
+      />
+    );
+  }
   const item = (
     href: string,
     icon: React.ReactNode,

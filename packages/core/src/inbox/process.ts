@@ -191,6 +191,7 @@ import {
   withInstallInvite,
 } from "./install-invite";
 import { saveSurveyAnswer } from "./lifecycle";
+import { parsePanelPrefix } from "./panel-prefix";
 import {
   classifyPointsAsk,
   closeDayReply,
@@ -1538,6 +1539,13 @@ async function routeMessage(
   }
   if (ctx.suspended || ctx.trialCapped || ctx.monthCapped)
     return { ...(await routeSuspended(tx, deps, msg, ctx)), noRider: true, paymentRider: true };
+  // «Anotar: …» y «Cobré: …» de los botones de la casita (A-0060): sin el prefijo, el camino de
+  // siempre. Solo el prefijo: Rocco pregunta, sin registrar.
+  const panel = msg.kind === "text" ? parsePanelPrefix(msg.text) : null;
+  if (panel && msg.kind === "text") {
+    if (!panel.rest) return none([es.panelPrefixAsk(panel.kind)]);
+    msg = { ...msg, text: panel.rest };
+  }
   switch (msg.kind) {
     case "interactive":
       return routeInteractive(tx, deps, msg.replyId, ctx);
@@ -1653,6 +1661,7 @@ async function routeMessage(
       const result = await runAgent(tx, deps, ctx, msg.waMessageId, {
         kind: "text",
         text: msg.text,
+        ...(panel ? { panelPrefix: panel.kind } : {}),
       });
       // "Registrar compra de cepillos y pala" reenviado con una foto: el texto llega primero. Si el
       // bot iba a preguntar y en unos segundos llega la foto, el texto no se contesta: la foto lo

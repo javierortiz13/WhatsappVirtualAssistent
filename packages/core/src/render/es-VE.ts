@@ -2780,6 +2780,20 @@ export function installAskReply(): Outbound {
   };
 }
 
+/**
+ * «Anotar:» o «Cobré:» solos, desde los botones de la casita (A-0060). BORRADOR: Contenido manda el
+ * final. No registra nada.
+ */
+export function panelPrefixAsk(kind: "anotar" | "cobre"): Outbound {
+  return {
+    type: "text",
+    body:
+      kind === "cobre"
+        ? "¿Cuánto cobraste? Escríbeme el monto y de qué fue."
+        : "¿Qué anotamos? Escríbeme el gasto o mándame un audio.",
+  };
+}
+
 /** F01 «Fíjame» (A-0057): el texto del video (y de la imagen, si el video falla), exacto. */
 export const PIN_VIDEO_CAPTION =
   "¿Me fijas arriba? Así me encuentras rápido cuando tengas algo que anotar 🐾";

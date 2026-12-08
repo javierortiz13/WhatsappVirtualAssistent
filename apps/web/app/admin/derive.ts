@@ -29,6 +29,7 @@ export const FIELD: Record<AdminFlagKey, string> = {
   reengageTemplate: "reengage_template",
   cadence: "cadence",
   installInvite: "install_invite",
+  casita: "casita",
   inWindow: "in_window",
   template: "template",
   viaTemplate: "via_template",

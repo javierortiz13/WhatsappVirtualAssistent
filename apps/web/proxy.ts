@@ -17,6 +17,9 @@ const PRIVATE_PREFIXES = [
   "/sin-negocio",
   /** P4 (SEC-P4-4): los puntos del dueño. */
   "/logros",
+  /** La casita de Rocco v1 (A-0060). */
+  "/mi-plata",
+  "/closet",
 ];
 
 export async function proxy(request: NextRequest) {
