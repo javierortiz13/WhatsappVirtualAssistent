@@ -51,6 +51,7 @@ export const ANDROID_STEPS = [
   "Toca ⋮ arriba a la derecha.",
   "Toca «Instalar app» (en algunos teléfonos dice «Agregar a la pantalla principal»).",
   "Toca «Instalar».",
+  "Ábreme desde el ícono.",
 ];
 
 /** Los 6 pasos del video F02 de iPhone (Safari nuevo), como los muestra el video. */

@@ -78,6 +78,7 @@ describe("/instalar: textos finales y la línea de puntos", () => {
       "Toca ⋮ arriba a la derecha.",
       "Toca «Instalar app» (en algunos teléfonos dice «Agregar a la pantalla principal»).",
       "Toca «Instalar».",
+      "Ábreme desde el ícono.",
     ]);
     expect(IOS_STEPS).toEqual([
       "Toca ≡ junto a la dirección.",
