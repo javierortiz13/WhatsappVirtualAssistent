@@ -73,7 +73,7 @@ export function pointsHow(v: { business: boolean; flags: PointsFlags }): Outboun
     ...(v.flags.referrals
       ? [
           "*Invitando*",
-          `• Por cada persona nueva que invites: +${p.ref_active} cuando anota algo y +${p.ref_paid} cuando paga su primer mes, y a ti te toca un mes de regalo. Las reglas, en *Invitar a alguien*`,
+          `• Por cada persona nueva que invites: +${p.ref_active} cuando anota algo y +${p.ref_paid} cuando paga su primer mes, y a ti te toca un mes de regalo`,
           "",
         ]
       : []),

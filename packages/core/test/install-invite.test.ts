@@ -412,9 +412,7 @@ describe("invitación a instalar (A-0059)", () => {
       // En el panel va justo después de «Conectar tu panel».
       const actions = rows.map((r) => r.action);
       expect(actions[actions.indexOf("Conectar tu panel") + 1]).toBe("Instalarme en tu teléfono");
-      // En el chat, en la misma línea de «Una sola vez» que «conectar tu panel», sin pasar de 1.024.
-      // Con `referrals` (Invitaciones, apagado por la agencia) y negocio llega a 1.047: a revisar
-      // antes de encender Invitaciones.
+      // En el chat, en la misma línea de «Una sola vez» que «conectar tu panel».
       for (const business of [false, true]) {
         const all = es.pointsHow({
           business,
@@ -422,14 +420,33 @@ describe("invitación a instalar (A-0059)", () => {
         });
         const line = all.body.split("\n").find((l) => l.includes("conectar tu panel"));
         expect(line).toContain("instalarme en tu teléfono +20");
-        expect(all.body.length).toBeLessThanOrEqual(1024);
       }
-      expect(
-        es.pointsHow({
-          business: false,
-          flags: { dailyClose: true, reminders: true, referrals: true, installInvite: true },
-        }).body.length,
-      ).toBeLessThanOrEqual(1024);
+    });
+
+    it("la lista de puntos del chat no pasa de 1.024 con ninguna combinación de interruptores", () => {
+      const on = [false, true];
+      for (const business of on)
+        for (const dailyClose of on)
+          for (const reminders of on)
+            for (const referrals of on)
+              for (const installInvite of on) {
+                const out = es.pointsHow({
+                  business,
+                  flags: { dailyClose, reminders, referrals, installInvite },
+                });
+                expect(out.body.length).toBeLessThanOrEqual(1024);
+              }
+      // El peor caso (negocio y todo encendido): la línea de Invitando sin «Las reglas, en…»; el
+      // botón «Invitar a alguien» va debajo.
+      const worst = es.pointsHow({
+        business: true,
+        flags: { dailyClose: true, reminders: true, referrals: true, installInvite: true },
+      });
+      expect(worst.body).toContain(
+        "• Por cada persona nueva que invites: +50 cuando anota algo y +100 cuando paga su primer mes, y a ti te toca un mes de regalo\n",
+      );
+      expect(worst.body).not.toContain("Las reglas, en");
+      expect(worst.body.length).toBe(1011);
     });
   });
 });
