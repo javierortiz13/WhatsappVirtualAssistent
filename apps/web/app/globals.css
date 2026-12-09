@@ -2892,3 +2892,174 @@ figure.chat-mock {
   outline: 3px solid var(--mint);
   outline-offset: 2px;
 }
+
+/* Casita v3: sub-pantallas (S1–S5). */
+.casita-summary-title {
+  margin: 0 0 4px;
+}
+.casita-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.casita-range .casita-btn,
+.casita-range .casita-compare {
+  grid-column: 1 / -1;
+}
+.casita-total {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+}
+.casita-row-line {
+  display: block;
+  color: var(--fg-2);
+}
+.casita-sheet > summary {
+  list-style: none;
+}
+.casita-sheet > summary::-webkit-details-marker {
+  display: none;
+}
+.casita-sheet[open] > summary {
+  margin-bottom: 12px;
+}
+.casita-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.casita-month-t {
+  flex: 1;
+  text-align: center;
+  font-size: 17px;
+}
+.casita-section-note {
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.casita-donut-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.casita-donut {
+  display: grid;
+  place-items: center;
+  width: 168px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.casita-donut-hole {
+  display: grid;
+  place-items: center;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--card);
+  font-size: 18px;
+}
+.casita-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.casita-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+.casita-chip-f {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.casita-chip-f::-webkit-details-marker {
+  display: none;
+}
+.casita-chip-f[aria-current="page"] {
+  background: var(--fg);
+  color: var(--bg);
+}
+.casita-more {
+  position: relative;
+}
+.casita-more-menu {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 6px);
+  display: grid;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.casita-more-item {
+  padding: 10px 12px;
+  color: var(--fg);
+}
+.casita-search-input {
+  width: 100%;
+}
+.casita-day {
+  display: grid;
+  gap: 6px;
+}
+.casita-day-h {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fg-2);
+}
+.casita-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.casita-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--border);
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.casita-more-item:focus-visible,
+.casita-chip-f:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+.casita-cats {
+  display: grid;
+  gap: 10px;
+}
+.casita-usage {
+  margin: 0 16px 6px;
+}
+.casita-cat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 0 16px 12px;
+}
+.casita-cat-actions .casita-sheet[open] {
+  flex-basis: 100%;
+}
+.casita-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}

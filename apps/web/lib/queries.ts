@@ -298,3 +298,95 @@ export async function exportRows(
 }
 
 export { todayInCaracas };
+
+// ---------------------------------------------------------------- la casita v3 (S1)
+
+/** Un movimiento de S1 con quién lo anotó (para «lo anotó {empleado}»). */
+export type CasitaMovementRow = MovementRow & {
+  authorRole: string | null;
+  authorName: string | null;
+};
+
+export type CasitaMovementFilter = MovementFilter & {
+  /** Busca en la descripción (sin distinguir mayúsculas). */
+  search?: string;
+  /** Yo: lo que anotó el dueño (o el panel); Equipo: lo que anotaron los empleados. */
+  who?: "yo" | "equipo";
+};
+
+/** `%` y `_` literales en un ILIKE. */
+const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** Los movimientos de S1: los de `movementsBetween` más búsqueda, Yo · Equipo y el autor. */
+export async function casitaMovementsBetween(
+  tenantId: string,
+  from: IsoDate,
+  to: IsoDate,
+  filter: CasitaMovementFilter = {},
+  limit = 500,
+): Promise<CasitaMovementRow[]> {
+  const search = filter.search?.trim().slice(0, 60);
+  return withTenant(db(), tenantId, (tx) =>
+    tx
+      .select({
+        id: schema.movement.id,
+        type: schema.movement.type,
+        businessDate: schema.movement.businessDate,
+        amount: schema.movement.amount,
+        currency: schema.movement.currency,
+        amountUsd: schema.movement.amountUsd,
+        amountVes: schema.movement.amountVes,
+        rateValue: schema.movement.rateValue,
+        description: schema.movement.description,
+        categoryName: schema.category.name,
+        sourceChannel: schema.movement.sourceChannel,
+        paymentMethod: schema.movement.paymentMethod,
+        attachmentId: schema.movement.attachmentId,
+        createdAt: schema.movement.createdAt,
+        deletedAt: schema.movement.deletedAt,
+        authorRole: schema.phoneNumber.role,
+        authorName: schema.phoneNumber.displayName,
+      })
+      .from(schema.movement)
+      .leftJoin(schema.category, eq(schema.category.id, schema.movement.categoryId))
+      .leftJoin(schema.phoneNumber, eq(schema.phoneNumber.id, schema.movement.createdByPhoneId))
+      .where(
+        and(
+          eq(schema.movement.tenantId, tenantId),
+          filter.deleted ? isNotNull(schema.movement.deletedAt) : isNull(schema.movement.deletedAt),
+          filter.type ? eq(schema.movement.type, filter.type) : undefined,
+          filter.categoryId === undefined
+            ? undefined
+            : filter.categoryId === null
+              ? isNull(schema.movement.categoryId)
+              : eq(schema.movement.categoryId, filter.categoryId),
+          search
+            ? sql`${schema.movement.description} ilike ${`%${likeEscape(search)}%`}`
+            : undefined,
+          filter.who === "equipo"
+            ? eq(schema.phoneNumber.role, "employee")
+            : filter.who === "yo"
+              ? sql`(${schema.phoneNumber.role} is null or ${schema.phoneNumber.role} <> 'employee')`
+              : undefined,
+          gte(schema.movement.businessDate, from),
+          lte(schema.movement.businessDate, to),
+        ),
+      )
+      .orderBy(desc(schema.movement.businessDate), desc(schema.movement.createdAt))
+      .limit(limit),
+  );
+}
+
+/** ¿El negocio tiene empleados con teléfono? (para mostrar Yo · Equipo). */
+export async function hasTeam(tenantId: string): Promise<boolean> {
+  const [row] = await withTenant(db(), tenantId, (tx) =>
+    tx
+      .select({ id: schema.phoneNumber.id })
+      .from(schema.phoneNumber)
+      .where(
+        and(eq(schema.phoneNumber.tenantId, tenantId), eq(schema.phoneNumber.role, "employee")),
+      )
+      .limit(1),
+  );
+  return !!row;
+}

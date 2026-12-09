@@ -2,6 +2,7 @@ import { expensesByCategory, incomeByCategory } from "@caja/core";
 import { formatMoney, monthNameEs } from "@caja/core/domain";
 import { and, eq, schema, withTenant } from "@caja/db";
 import type { Metadata } from "next";
+import { casitaMode } from "@/lib/casita-mode";
 import { db } from "@/lib/db";
 import {
   type MovementFilter,
@@ -12,6 +13,7 @@ import {
   totalsBetween,
 } from "@/lib/queries";
 import { isPersonalTenant, requireTenant } from "@/lib/session";
+import { CasitaMovimientos } from "../casita/casita-movimientos";
 import { IconChevronLeft, IconChevronRight, IconDownload } from "../icons";
 import { MovementsList } from "../movements-list";
 
@@ -52,11 +54,14 @@ export default async function Movimientos({
     tipo?: string;
     eliminados?: string;
     categoria?: string;
+    q?: string;
+    quien?: string;
     ok?: string;
     error?: string;
   }>;
 }) {
-  const { tenant } = await requireTenant();
+  const session = await requireTenant();
+  const { tenant } = session;
   const sp = await searchParams;
   const today = todayInCaracas();
   // Mes 01–12: "?mes=2026-13" armaba una fecha que Postgres rechaza (500).
@@ -70,6 +75,45 @@ export default async function Movimientos({
         ? (sp.categoria as string)
         : undefined;
   const personal = await isPersonalTenant(tenant.id);
+  // La casita v3 (S1): por días, con Buscar, Yo · Equipo y las etiquetas de cada fila.
+  if (await casitaMode(session)) {
+    const name = categoryId
+      ? await withTenant(db(), tenant.id, async (tx) => {
+          const [c] = await tx
+            .select({ name: schema.category.name })
+            .from(schema.category)
+            .where(
+              and(eq(schema.category.tenantId, tenant.id), eq(schema.category.id, categoryId)),
+            );
+          return c?.name ?? null;
+        })
+      : categoryId === null
+        ? sp.tipo === "income"
+          ? "Otros ingresos (sin fuente)"
+          : "Otros (sin categoría)"
+        : null;
+    const notice =
+      sp.ok && OK[sp.ok]
+        ? { ok: true, text: OK[sp.ok] as string }
+        : sp.error
+          ? {
+              ok: false,
+              text: ERRORS[sp.error] ?? "No pudimos guardar el cambio. Inténtalo de nuevo.",
+            }
+          : null;
+    return (
+      <CasitaMovimientos
+        tenantId={tenant.id}
+        personal={personal}
+        today={today}
+        ym={ym}
+        categoryId={categoryId}
+        categoryName={name}
+        sp={sp}
+        notice={notice}
+      />
+    );
+  }
   // Una categoría es de gasto, o (cuentas personales) una fuente de ingreso con ?tipo=income.
   const categoryType = sp.tipo === "income" ? ("income" as const) : ("expense" as const);
   const filter: MovementFilter = {

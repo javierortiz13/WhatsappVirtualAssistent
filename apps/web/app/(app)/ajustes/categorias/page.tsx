@@ -8,9 +8,11 @@ import {
 } from "@caja/core";
 import { withTenant } from "@caja/db";
 import type { Metadata } from "next";
+import { casitaMode } from "@/lib/casita-mode";
 import { db } from "@/lib/db";
 import { todayInCaracas } from "@/lib/queries";
 import { isPersonalTenant, requireTenant } from "@/lib/session";
+import { CasitaCategorias } from "../../casita/casita-categorias";
 import { IconChevronLeft, IconTags } from "../../icons";
 import {
   createCategoryAction,
@@ -66,7 +68,8 @@ export default async function Categorias({
 }: {
   searchParams: Promise<{ ok?: string; error?: string }>;
 }) {
-  const { tenant } = await requireTenant();
+  const session = await requireTenant();
+  const { tenant } = session;
   const sp = await searchParams;
   const today = todayInCaracas();
   const personal = await isPersonalTenant(tenant.id);
@@ -84,6 +87,22 @@ export default async function Categorias({
   const inactive = list.filter((c) => !c.isActive);
   const isOwner = tenant.role === "owner";
   const notice = sp.ok ? MSG[sp.ok] : sp.error ? MSG[sp.error] : null;
+  // La casita v3 (S3): la dona, «Tus categorías» con su tope y la hoja «Editar».
+  if (await casitaMode(session)) {
+    return (
+      <CasitaCategorias
+        tenantId={tenant.id}
+        today={today}
+        list={list}
+        budgets={budgets}
+        notice={notice ? { ok: !sp.error, text: notice } : null}
+      >
+        {personal ? (
+          <IncomeSources list={sources} isOwner={isOwner} month={today.slice(0, 7)} />
+        ) : null}
+      </CasitaCategorias>
+    );
+  }
   return (
     <div className="stack">
       <div className="rate">

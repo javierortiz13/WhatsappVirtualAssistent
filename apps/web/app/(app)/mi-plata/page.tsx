@@ -62,7 +62,7 @@ export default async function MiPlata({
   const tiles = [
     { href: "/movimientos", title: "Movimientos", sub: "Ver, corregir, borrar" },
     {
-      href: "/movimientos?tipo=income",
+      href: "/mi-plata/ingresos",
       title: "Ingresos y ventas",
       sub: "De dónde entra tu plata",
       mint: true,

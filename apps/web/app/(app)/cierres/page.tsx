@@ -18,6 +18,8 @@ import {
 } from "@caja/core/domain";
 import { withTenant } from "@caja/db";
 import type { Metadata } from "next";
+import { dayName } from "@/lib/casita";
+import { casitaMode } from "@/lib/casita-mode";
 import { db } from "@/lib/db";
 import { dailyNets, todayInCaracas } from "@/lib/queries";
 import { isPersonalTenant, requireTenant } from "@/lib/session";
@@ -45,7 +47,8 @@ export default async function Cierres({
 }: {
   searchParams: Promise<{ periodo?: string; desde?: string; hasta?: string }>;
 }) {
-  const { tenant } = await requireTenant();
+  const session = await requireTenant();
+  const { tenant } = session;
   const sp = await searchParams;
   const today = todayInCaracas();
   const periodo: Periodo = (SEG.find((s) => s.key === sp.periodo)?.key ?? "dia") as Periodo;
@@ -88,6 +91,95 @@ export default async function Cierres({
   const net = periodo === "dia" ? close.netUsd : (summary?.netUsd ?? new Decimal(0));
   const sales = periodo === "dia" ? close.salesUsd : (summary?.salesUsd ?? new Decimal(0));
   const expenses = periodo === "dia" ? close.expensesUsd : (summary?.expensesUsd ?? new Decimal(0));
+
+  // La casita v3 (S5): Día, Semana o Rango; el cierre, el neto de 7 días y el Excel.
+  if (await casitaMode(session)) {
+    const segs = SEG.filter((x) => x.key !== "mes");
+    return (
+      <div className="casita-page">
+        <h1 className="casita-h1">Cierres</h1>
+        <nav className="casita-switch" aria-label="Período">
+          {segs.map((x) => (
+            <a
+              key={x.key}
+              className="casita-switch-opt"
+              href={`/cierres?periodo=${x.key}`}
+              aria-current={periodo === x.key ? "page" : undefined}
+            >
+              {x.label}
+            </a>
+          ))}
+        </nav>
+        {periodo === "rango" ? (
+          <form className="casita-summary casita-range" method="get" action="/cierres">
+            <input type="hidden" name="periodo" value="rango" />
+            <label className="field">
+              <span>Desde</span>
+              <input
+                className="input"
+                type="date"
+                name="desde"
+                defaultValue={custom.from ?? ""}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Hasta</span>
+              <input
+                className="input"
+                type="date"
+                name="hasta"
+                defaultValue={custom.to ?? today}
+                required
+              />
+            </label>
+            <button className="casita-btn" type="submit">
+              Ver cierre
+            </button>
+            <p className="casita-compare">
+              {"error" in range && custom.from && custom.to && range.error === "inverted"
+                ? "La fecha inicial es posterior a la final."
+                : "Rango: hasta 12 meses."}
+            </p>
+          </form>
+        ) : null}
+        {ok ? (
+          <>
+            <section className="casita-summary">
+              <p className="casita-compare casita-summary-title">
+                {periodo === "dia" ? `Cierre de hoy · ${dayName(today)}` : title}
+              </p>
+              <div className="casita-sum-row">
+                <span>Entró</span>
+                <strong className="casita-sum-n mint">+{formatMoney(sales, "USD")}</strong>
+              </div>
+              <div className="casita-sum-row">
+                <span>Salió</span>
+                <strong className="casita-sum-n">−{formatMoney(expenses, "USD")}</strong>
+              </div>
+              <hr />
+              <div className="casita-sum-row total">
+                <span>{periodo === "dia" ? "Neto del día" : "Neto"}</span>
+                <strong className="casita-sum-n total">
+                  {net.isNegative() ? "" : "+"}
+                  {formatMoney(net, "USD")}
+                </strong>
+              </div>
+            </section>
+            <div className="casita-section-head">
+              <h2>Neto de los últimos 7 días</h2>
+            </div>
+            <section className="casita-summary">
+              <Bars nets={nets} from={weekFrom} today={today} />
+            </section>
+            <a className="casita-btn" href={`/exportar?desde=${range.from}&hasta=${range.to}`}>
+              Exportar este cierre a Excel
+            </a>
+          </>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="stack">

@@ -1,4 +1,4 @@
-import { type Decimal, formatMoney } from "@caja/core/domain";
+import { Decimal, formatMoney } from "@caja/core/domain";
 
 /**
  * La casita de Rocco v1 (A-0060, `casita-strings-es-VE.md`): lo que se decide sin base de datos,
@@ -225,4 +225,125 @@ export function comparisonLine(v: {
   const diff = v.now.minus(v.before);
   const arrow = diff.isNegative() ? "↓" : "↑";
   return `Gastos ${arrow} ${formatMoney(diff.abs(), "USD")} frente a ${v.monthName} a esta fecha`;
+}
+
+// ---------------------------------------------------------------- v3: sub-pantallas (S1–S5)
+
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+/** «lunes 8» de una fecha ISO. */
+export function dayName(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()}`;
+}
+
+/**
+ * S1: el encabezado de cada día, `Hoy · {día} · {neto}` (y `Ayer · …`; los demás, el día con
+ * mayúscula). El neto con signo: −$18,50 o +$45,50.
+ */
+export function dayHeader(date: string, today: string, net: Decimal): string {
+  const signed = `${net.isNegative() ? "" : "+"}${formatMoney(net, "USD")}`;
+  const yesterday = plus(today, -1);
+  const name = dayName(date);
+  const label =
+    date === today
+      ? `Hoy · ${name}`
+      : date === yesterday
+        ? `Ayer · ${name}`
+        : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  return `${label} · ${signed}`;
+}
+
+/** Los colores de las donas (S2, S3), en orden; lo que no cabe va en «Otros». */
+export const DONUT_COLORS = ["#3fe0b0", "#f5b04c", "#7aa7ff", "#e3c79b", "#ff8fb1", "#8a94a3"];
+
+export type DonutSlice = { key: string; name: string; usd: Decimal; pct: number; color: string };
+
+/**
+ * Las porciones de una dona: de mayor a menor, máximo 6 (la sexta junta el resto como «Otros»),
+ * con su porcentaje redondeado. Sin total, ninguna.
+ */
+export function donutSlices(
+  items: { key: string; name: string; usd: Decimal }[],
+  othersName = "Otros",
+): DonutSlice[] {
+  const list = items.filter((i) => i.usd.gt(0)).sort((a, b) => b.usd.comparedTo(a.usd));
+  const total = list.reduce((s, i) => s.plus(i.usd), new Decimal(0));
+  if (total.isZero()) return [];
+  const top =
+    list.length > 6
+      ? [
+          ...list.slice(0, 5),
+          {
+            key: "otros",
+            name: othersName,
+            usd: list.slice(5).reduce((s, i) => s.plus(i.usd), new Decimal(0)),
+          },
+        ]
+      : list;
+  return top.map((i, n) => ({
+    ...i,
+    pct: Math.round(i.usd.div(total).mul(100).toNumber()),
+    color: DONUT_COLORS[n] ?? "#8a94a3",
+  }));
+}
+
+/** El `conic-gradient` de una dona. */
+export function donutGradient(slices: DonutSlice[]): string {
+  const total = slices.reduce((s, x) => s + x.usd.toNumber(), 0);
+  let at = 0;
+  const parts = slices.map((s) => {
+    const from = at;
+    at += total ? (s.usd.toNumber() / total) * 100 : 0;
+    return `${s.color} ${from.toFixed(1)}% ${at.toFixed(1)}%`;
+  });
+  return `conic-gradient(${parts.join(", ")})`;
+}
+
+/** S3: `de {tope} al mes` (quincenal: `de {tope} a la quincena`) o `sin tope`. */
+export function budgetLine(b: { amountUsd: Decimal; period: string } | null): string {
+  if (!b) return "sin tope";
+  return `de ${formatMoney(b.amountUsd, "USD")} ${b.period === "biweekly" ? "a la quincena" : "al mes"}`;
+}
+
+// ---------------------------------------------------------------- S1 Movimientos
+
+/** Los movimientos de S1, por día y con su neto (de lo que se ve: con un filtro, de eso). */
+export function groupByDay<T extends { businessDate: string; type: string; amountUsd: string }>(
+  rows: T[],
+): { date: string; net: Decimal; rows: T[] }[] {
+  const days: { date: string; net: Decimal; rows: T[] }[] = [];
+  for (const r of rows) {
+    let day = days[days.length - 1];
+    if (!day || day.date !== r.businessDate) {
+      day = { date: r.businessDate, net: new Decimal(0), rows: [] };
+      days.push(day);
+    }
+    day.rows.push(r);
+    day.net = r.type === "expense" ? day.net.minus(r.amountUsd) : day.net.plus(r.amountUsd);
+  }
+  return days;
+}
+
+/** Las etiquetas de una fila de S1: `por audio` y `lo anotó {empleado}`. */
+export function rowTags(m: {
+  sourceChannel: string;
+  authorRole: string | null;
+  authorName: string | null;
+}): string[] {
+  const tags: string[] = [];
+  if (m.sourceChannel === "voice") tags.push("por audio");
+  if (m.authorRole === "employee")
+    tags.push(`lo anotó ${firstName(m.authorName) ?? "alguien del equipo"}`);
+  return tags;
+}
+
+/** S3: `Ojo: vas en {pct} %` desde el aviso (80 %), si no `Te quedan {monto}`. */
+export function budgetNote(
+  b: { remainingUsd: Decimal; pct: number },
+  warnPct: number,
+): { text: string; warn: boolean } {
+  if (b.pct >= warnPct || b.remainingUsd.lte(0))
+    return { text: `Ojo: vas en ${b.pct} %`, warn: true };
+  return { text: `Te quedan ${formatMoney(b.remainingUsd, "USD")}`, warn: false };
 }
