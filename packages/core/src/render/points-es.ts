@@ -38,7 +38,21 @@ export type PointsFlags = {
   referrals: boolean;
   /** A-0059: «Instalarme en tu teléfono +20», con `installInvite`. */
   installInvite?: boolean;
+  /** Casita v2: «Hoy no gasté» suma +2 (pasa de «Lo que no suma» a «Cada día»), con `noSpend`. */
+  noSpend?: boolean;
 };
+
+/**
+ * Casita v2, «Hoy no gasté» +2 (agencia 09/12). BORRADORES: Contenido manda los textos finales.
+ */
+export const NO_SPEND_POINTS = {
+  chatLine: (p: number) => `• Tocar *Hoy no gasté* un día sin gastos: +${p}`,
+  panelAction: "«Hoy no gasté» en un día sin gastos",
+  panelNote: "Si después anotas un gasto ese día, se quitan y quedan los +5 de anotar.",
+  rulesClause: "marcas un día sin gastos, ",
+  rulesLine: (p: number) =>
+    `Un día sin gastos que marcas con «Hoy no gasté» suma ${p} puntos. Si después anotas un gasto ese día, esos ${p} se quitan y quedan los puntos de anotar.`,
+} as const;
 
 // ---------------------------------------------------------------- RW1a, RW1b
 
@@ -65,6 +79,7 @@ export function pointsHow(v: { business: boolean; flags: PointsFlags }): Outboun
     ...(v.flags.dailyClose
       ? [`• Tocar *Eso es todo* en el cierre de la noche: +${p.close_day}`]
       : []),
+    ...(v.flags.noSpend ? [NO_SPEND_POINTS.chatLine(p.no_spend_day)] : []),
     `• Racha de 7, 15 y 30 días seguidos: +${STREAK_BONUS[7]}, +${STREAK_BONUS[15]} y +${STREAK_BONUS[30]}, y se repite cada 30 días`,
     "",
     "*Una sola vez*",
@@ -78,7 +93,7 @@ export function pointsHow(v: { business: boolean; flags: PointsFlags }): Outboun
         ]
       : []),
     "*Lo que no suma*",
-    "• «Hoy no gasté nada»: cuida tu racha, pero da 0 puntos",
+    ...(v.flags.noSpend ? [] : ["• «Hoy no gasté nada»: cuida tu racha, pero da 0 puntos"]),
     "• La racha da extra solo si anotaste algo en al menos la mitad de esos días",
     v.flags.referrals
       ? "• Saludar, preguntar o invitarte a ti o a quien ya usó Rocco"
@@ -399,6 +414,16 @@ export function pointsHowRows(v: { business: boolean; flags: PointsFlags }): {
               },
             ]
           : []),
+        ...(v.flags.noSpend
+          ? [
+              {
+                action: NO_SPEND_POINTS.panelAction,
+                points: `+${p.no_spend_day}`,
+                note: NO_SPEND_POINTS.panelNote,
+                rule: "no_spend_day",
+              },
+            ]
+          : []),
         { action: "Racha de 7 días seguidos", points: `+${STREAK_BONUS[7]}` },
         { action: "Racha de 15 días seguidos", points: `+${STREAK_BONUS[15]}` },
         {
@@ -478,7 +503,15 @@ export function pointsHowRows(v: { business: boolean; flags: PointsFlags }): {
     {
       title: "Lo que no suma",
       rows: [
-        { action: "«Hoy no gasté nada»", points: "0", note: "Cuida tu racha, pero no da puntos." },
+        ...(v.flags.noSpend
+          ? []
+          : [
+              {
+                action: "«Hoy no gasté nada»",
+                points: "0",
+                note: "Cuida tu racha, pero no da puntos.",
+              },
+            ]),
         { action: "Saludar, preguntar, pedir la tasa", points: "0" },
         ...(v.flags.referrals
           ? [{ action: "Invitarte a ti o a quien ya usó Rocco", points: "0" }]
@@ -649,13 +682,18 @@ export function reversalLine(r: { points: number; reason: string; date: string }
  * RW5-8 / RW9: las reglas, con los cortes por interruptor. Con `referrals` (o si ya estuvo
  * encendido, P-16), las líneas de invitaciones 1, 8 y 9 completas.
  */
-export function pointsRules(flags: { dailyClose: boolean; referrals?: boolean }): string[] {
-  const close = flags.dailyClose ? "cierras el día, " : "";
+export function pointsRules(flags: {
+  dailyClose: boolean;
+  referrals?: boolean;
+  noSpend?: boolean;
+}): string[] {
+  const close = `${flags.noSpend ? NO_SPEND_POINTS.rulesClause : ""}${flags.dailyClose ? "cierras el día, " : ""}`;
   const one = flags.referrals
     ? `Sumas puntos cuando anotas tus movimientos, ${close}mantienes tu racha, configuras Rocco por primera vez e invitas a gente nueva. No se suman por reseñas, por seguirnos en redes ni por compartir publicaciones.`
     : `Sumas puntos cuando anotas tus movimientos, ${close}mantienes tu racha y configuras Rocco por primera vez. No se suman por reseñas, por seguirnos en redes ni por compartir publicaciones.`;
   return [
     one,
+    ...(flags.noSpend ? [NO_SPEND_POINTS.rulesLine(POINT_RULES.no_spend_day)] : []),
     "Los puntos son de la cuenta y los ve solo su dueño. Los empleados no suman puntos propios: lo que anotan suma para la cuenta del negocio.",
     "Los puntos, los niveles y los regalos no tienen valor en efectivo: no se cambian por dinero, no se venden y no pasan a otra cuenta.",
     "Los puntos no se gastan. Cada nivel y su regalo llegan una sola vez, y tu nivel no baja.",

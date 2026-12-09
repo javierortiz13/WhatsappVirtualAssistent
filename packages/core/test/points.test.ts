@@ -8,6 +8,7 @@ import { planById } from "../src/billing/plans";
 import { quote } from "../src/billing/pricing";
 import {
   bookRewardCost,
+  CLOSET_RULE,
   leyendaPct,
   parseCeiling,
   rewardChangesForFlags,
@@ -20,7 +21,9 @@ import { habitSettings, saveHabitSettings } from "../src/ledger/habits";
 import {
   awardCloseDay,
   nextNotice,
+  pointsBalance,
   pointsTotals,
+  pointsView,
   removePoints,
   runPointsHousekeeping,
   syncPoints,
@@ -827,6 +830,104 @@ describe("puntos (P4-A)", () => {
       expect(notes.filter((x) => x.kind === "points_removed").map((x) => x.args)).toEqual([
         { k: 30, motivo: "fake_records" },
       ]);
+    });
+  });
+
+  // ------------------------------------------------------------ casita v2: +2 y saldo del closet
+  describe("«Hoy no gasté» +2 y el saldo del closet (casita v2, agencia 09/12)", () => {
+    const income = (tn: { id: string; owner: string }, at: Date) =>
+      withTenant(t.db, tn.id, (tx) =>
+        tx.insert(schema.movement).values({
+          tenantId: tn.id,
+          type: "income",
+          amount: "10.00",
+          currency: "USD",
+          amountUsd: "10.00",
+          amountVes: "2000.00",
+          rateValue: "200.00000000",
+          rateSource: "manual",
+          businessDate: businessDateOf(at),
+          paymentMethod: "cash_usd",
+          origin: "single",
+          sourceChannel: "text",
+          createdByPhoneId: tn.owner,
+          createdAt: at,
+        }),
+      );
+    const balance = (id: string) => withTenant(t.db, id, (tx) => pointsBalance(tx, id, NOW));
+
+    it("un día sin gastos marcado: +2, una sola vez", async () => {
+      const tn = await tenant();
+      await noSpend(tn, 0);
+      await sync(tn.id);
+      await sync(tn.id);
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(2);
+      expect(await sumRule(tn.id, "record_day")).toBe(0);
+    });
+
+    it("si después se anota un gasto ese día: se quitan los +2 y queda el +5", async () => {
+      const tn = await tenant();
+      await noSpend(tn, 0);
+      await sync(tn.id);
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(2);
+      await record(tn, new Date(NOW.getTime() + 60_000));
+      await sync(tn.id, new Date(NOW.getTime() + 120_000));
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(0);
+      expect(await sumRule(tn.id, "record_day")).toBe(5);
+      const rev = (await events(tn.id)).find((e) => e.refKey === `${TODAY}:rev`);
+      expect(rev).toMatchObject({ rule: "no_spend_day", points: -2, reason: null });
+      // No es una reversa: no sale en «Puntos quitados».
+      const v = await withTenant(t.db, tn.id, (tx) => pointsView(tx, tn.id, NOW));
+      expect(v.reversals).toEqual([]);
+      // Un día viejo también: el gasto creado ese día lo quita.
+      const old = await tenant();
+      await noSpend(old, 3);
+      await sync(old.id);
+      await record(old, new Date(daysAgo(3).getTime() + 60_000));
+      await sync(old.id);
+      expect(await sumRule(old.id, "no_spend_day")).toBe(0);
+    });
+
+    it("un ingreso ese día no quita los +2 (solo un gasto)", async () => {
+      const tn = await tenant();
+      await noSpend(tn, 0);
+      await income(tn, new Date(NOW.getTime() + 60_000));
+      await sync(tn.id, new Date(NOW.getTime() + 120_000));
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(2);
+    });
+
+    it("antes de encender xp, nada; con xp apagado, nada", async () => {
+      const tn = await tenant();
+      await noSpend(tn, 70);
+      await sync(tn.id);
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(0);
+      await saveHabitSettings(t.db, { xp: false }, "test", NOW);
+      await noSpend(tn, 0);
+      expect(await sync(tn.id)).toBeNull();
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(0);
+    });
+
+    it("saldo: disponibles = ganados − canjeados; el nivel sale de lo ganado y no baja", async () => {
+      const tn = await tenant();
+      await give(tn.id, 130);
+      await sync(tn.id);
+      // 130 + los 20 de terminar el registro.
+      expect(await balance(tn.id)).toEqual({ earned: 150, redeemed: 0, available: 150 });
+      expect((await tenantRow(tn.id)).pointsLevel).toBe(2);
+      await withTenant(t.db, tn.id, (tx) =>
+        tx.insert(schema.pointsEvent).values({
+          tenantId: tn.id,
+          rule: CLOSET_RULE,
+          refKey: randomUUID(),
+          points: -120,
+          businessDate: TODAY,
+        }),
+      );
+      await sync(tn.id);
+      expect(await balance(tn.id)).toEqual({ earned: 150, redeemed: 120, available: 30 });
+      const totals = await withTenant(t.db, tn.id, (tx) => pointsTotals(tx, tn.id, NOW));
+      expect(totals.total).toBe(150);
+      expect((await tenantRow(tn.id)).pointsLevel).toBe(2);
     });
   });
 });

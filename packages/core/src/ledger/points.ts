@@ -15,6 +15,7 @@ import {
 import { inviterSweep, syncInvitee } from "../billing/referrals";
 import {
   addNotice,
+  CLOSET_RULE,
   type GiftLine,
   LEVEL_MIN,
   type Level,
@@ -146,7 +147,10 @@ async function award(
   return done.length > 0;
 }
 
-/** Suma del libro (nunca menos de 0) y lo de hoy. */
+/**
+ * Suma de lo ganado (nunca menos de 0) y lo de hoy. Los canjes del closet (`CLOSET_RULE`) no
+ * cuentan: el nivel y los regalos salen de aquí y nunca bajan por un canje.
+ */
 export async function pointsTotals(
   tx: Tx,
   tenantId: string,
@@ -158,8 +162,9 @@ export async function pointsTotals(
       select coalesce(sum(points), 0)::text as total,
              coalesce(sum(points) filter (where business_date = ${today}::date
                                             and points > 0), 0)::text as today,
-             bool_or(rule in ('record_day', 'close_day', 'streak_bonus') and points > 0) as daily
-      from app.points_event where tenant_id = ${tenantId}
+             bool_or(rule in ('record_day', 'close_day', 'no_spend_day', 'streak_bonus')
+                     and points > 0) as daily
+      from app.points_event where tenant_id = ${tenantId} and rule <> ${CLOSET_RULE}
     `),
   );
   return {
@@ -208,6 +213,17 @@ export async function syncPoints(
       now,
     );
   }
+  // Casita v2: +2 por «Hoy no gasté» en un día sin gastos (desde que se encendió `xp`).
+  const noSpend = await noSpendDays(tx, tenantId);
+  for (const [date, spent] of noSpend) {
+    if (spent || date < since || date > today) continue;
+    await award(
+      tx,
+      tenantId,
+      { rule: "no_spend_day", refKey: date, points: POINT_RULES.no_spend_day, date },
+      now,
+    );
+  }
   const bonuses = streakBonuses(kept);
   for (const [key, b] of bonuses) {
     if (b.date < since || b.date > today) continue;
@@ -220,16 +236,18 @@ export async function syncPoints(
   }
 
   // Reversas: un día ya cerrado (antes de hoy) que dejó de tener registro, o un bono cuya racha
-  // ya no existe. Una por premio (`ref_key` + ":rev"); el total nunca baja de 0.
+  // ya no existe. Una por premio (`ref_key` + ":rev"); el total nunca baja de 0. Los +2 de un día
+  // sin gastos se quitan apenas ese día tiene un gasto, también hoy.
   const awarded = await tx
     .select()
     .from(schema.pointsEvent)
     .where(
       and(
         eq(schema.pointsEvent.tenantId, tenantId),
-        sql`${schema.pointsEvent.rule} in ('record_day', 'streak_bonus')`,
         sql`${schema.pointsEvent.points} > 0`,
-        sql`${schema.pointsEvent.businessDate} < ${today}::date`,
+        sql`((${schema.pointsEvent.rule} in ('record_day', 'streak_bonus')
+              and ${schema.pointsEvent.businessDate} < ${today}::date)
+             or ${schema.pointsEvent.rule} = 'no_spend_day')`,
       ),
     );
   const reversed = new Set(
@@ -248,7 +266,11 @@ export async function syncPoints(
   for (const a of awarded) {
     if (reversed.has(a.id)) continue;
     const lost =
-      a.rule === "record_day" ? kept.get(a.refKey) !== "recorded" : !bonuses.has(a.refKey);
+      a.rule === "record_day"
+        ? kept.get(a.refKey) !== "recorded"
+        : a.rule === "no_spend_day"
+          ? noSpend.get(a.refKey) !== false
+          : !bonuses.has(a.refKey);
     if (!lost) continue;
     await award(
       tx,
@@ -258,7 +280,9 @@ export async function syncPoints(
         refKey: `${a.refKey}${REV}`,
         points: -a.points,
         date: today,
-        reason: "record_deleted",
+        // Los +2 de un día sin gastos que pasa a tener gastos se cambian por el +5 de ese día: no
+        // es una reversa (no sale en «Puntos quitados»), así que va sin motivo.
+        reason: a.rule === "no_spend_day" ? null : "record_deleted",
       },
       now,
       a.id,
@@ -266,6 +290,47 @@ export async function syncPoints(
   }
 
   return settleLevel(tx, tenantId, now, { flags, settings }, bonuses);
+}
+
+/**
+ * Los días marcados «Hoy no gasté» y si ese día (Caracas, por la fecha en que se creó) tiene un
+ * gasto que cuenta (no borrado ese mismo día, como `keptDays`). false = sin gastos: vale +2.
+ */
+async function noSpendDays(tx: Tx, tenantId: string): Promise<Map<string, boolean>> {
+  const found = rows<{ d: string; spent: boolean }>(
+    await tx.execute(sql`
+      select n.day::text as d, exists (
+        select 1 from app.movement m
+        where m.tenant_id = n.tenant_id and m.type = 'expense'
+          and (m.created_at at time zone 'America/Caracas')::date = n.day
+          and (m.deleted_at is null
+               or (m.deleted_at at time zone 'America/Caracas')::date
+                  <> (m.created_at at time zone 'America/Caracas')::date)
+      ) as spent
+      from app.no_spend_day n where n.tenant_id = ${tenantId}
+    `),
+  );
+  return new Map(found.map((r) => [r.d, r.spent]));
+}
+
+/**
+ * Saldo del closet (agencia 09/12): disponibles = ganados − canjeados. Lo ganado es lo de
+ * `pointsTotals` (el nivel); los canjes van al libro con `CLOSET_RULE` y puntos negativos.
+ */
+export async function pointsBalance(
+  tx: Tx,
+  tenantId: string,
+  now: Date,
+): Promise<{ earned: number; redeemed: number; available: number }> {
+  const { total } = await pointsTotals(tx, tenantId, now);
+  const [r] = rows<{ redeemed: string | null }>(
+    await tx.execute(sql`
+      select coalesce(-sum(points), 0)::text as redeemed
+      from app.points_event where tenant_id = ${tenantId} and rule = ${CLOSET_RULE}
+    `),
+  );
+  const redeemed = Math.max(0, Number(r?.redeemed ?? 0));
+  return { earned: total, redeemed, available: Math.max(0, total - redeemed) };
 }
 
 /**
@@ -474,7 +539,7 @@ export async function pointsView(tx: Tx, tenantId: string, now: Date): Promise<P
       appliedAt: g.appliedAt,
     })),
     reversals: events
-      .filter((e) => e.points < 0)
+      .filter((e) => e.points < 0 && e.rule !== "no_spend_day" && e.rule !== CLOSET_RULE)
       .map((e) => ({ points: -e.points, reason: e.reason ?? "", date: e.businessDate })),
     done: events
       .filter((e) => (ONE_TIME_RULES as readonly string[]).includes(e.rule))

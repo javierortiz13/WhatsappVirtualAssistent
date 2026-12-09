@@ -3,17 +3,18 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   bebederoFor,
-  bubbleFor,
   ddmm,
   fondoFor,
   platoFor,
   rateText,
-  sceneLabel,
+  sceneLabelRest,
   streakText,
   waPrefixLink,
 } from "@/lib/casita";
 import type { CasitaData } from "@/lib/casita-data";
+import { doubleTapLines, lupaText } from "@/lib/rocco";
 import { markNoSpendAction } from "./actions";
+import { RoccoScene } from "./rocco-scene";
 
 const img = (path: string) => `/casita/${path}.webp`;
 
@@ -36,8 +37,8 @@ function WaButton({
 }
 
 /**
- * La casita de Rocco v1 (A-0060, textos C1–C10). Rocco estático (esperando), el fondo según la hora
- * de Caracas, el plato según los registros de hoy, el bebedero lleno con «Hoy no gasté» y la
+ * La casita de Rocco (A-0060, textos C1–C10): el fondo según la hora de Caracas, Rocco en su estado
+ * (v2, `roccoFor`), el plato según los registros de hoy, el bebedero lleno con «Hoy no gasté» y la
  * pizarra con la tasa BCV y su fecha. Rocco y el fondo cargan primero; lo demás, después.
  */
 export function CasitaHome({
@@ -49,20 +50,8 @@ export function CasitaHome({
   now: Date;
   waNumber: string | null;
 }) {
-  const bubble = bubbleFor({
-    now,
-    name: data.name,
-    today: data.today,
-    noSpendToday: data.noSpendToday,
-  });
   const anotar = waPrefixLink(waNumber, "Anotar: ");
   const cobre = waPrefixLink(waNumber, "Cobré: ");
-  const label = sceneLabel({
-    state: bubble.state,
-    today: data.today,
-    streak: data.streak,
-    rate: data.rate,
-  });
   return (
     <div className="casita">
       <div className="casita-top">
@@ -78,53 +67,24 @@ export function CasitaHome({
         ) : null}
       </div>
 
-      <div className="casita-scene">
-        <div className="casita-art" role="img" aria-label={label}>
-          <Image
-            className="casita-bg"
-            src={img(`fondos/${fondoFor(now)}`)}
-            alt=""
-            width={780}
-            height={1040}
-            priority
-            unoptimized
-          />
-          {data.rate ? (
-            <div className="casita-board" aria-hidden="true">
-              <span className="l1">Tasa BCV · {ddmm(data.rate.date)}</span>
-              <span className="l2">{rateText(data.rate.value)}</span>
-            </div>
-          ) : null}
-          <Image
-            className="casita-rocco"
-            src={img("rocco/1-esperando")}
-            alt=""
-            width={480}
-            height={607}
-            priority
-            unoptimized
-          />
-          <Image
-            className="casita-plato"
-            src={img(`piezas/${platoFor(data.records)}`)}
-            alt=""
-            width={374}
-            height={247}
-            loading="lazy"
-            unoptimized
-          />
-          <Image
-            className="casita-bebedero"
-            src={img(`piezas/${bebederoFor(data.noSpendToday)}`)}
-            alt=""
-            width={427}
-            height={227}
-            loading="lazy"
-            unoptimized
-          />
-        </div>
-        <p className="casita-bubble">{bubble.text}</p>
-      </div>
+      <RoccoScene
+        fondo={fondoFor(now)}
+        state={data.rocco.state}
+        text={data.rocco.text}
+        labelRest={sceneLabelRest({ today: data.today, streak: data.streak, rate: data.rate })}
+        plato={platoFor(data.records)}
+        bebedero={bebederoFor(data.noSpendToday)}
+        board={
+          data.rate
+            ? {
+                date: ddmm(data.rate.date),
+                rate: rateText(data.rate.value),
+                lupa: lupaText(data.rate),
+              }
+            : null
+        }
+        tapLines={doubleTapLines(data.records)}
+      />
 
       <WaButton href={anotar} className="casita-feed">
         <Image

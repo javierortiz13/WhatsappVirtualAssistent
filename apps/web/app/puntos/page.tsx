@@ -46,6 +46,7 @@ async function settings() {
 export default async function Puntos() {
   const { flags, rewards } = await settings();
   const rules = es.pointsRules({
+    noSpend: flags.noSpend,
     dailyClose: flags.dailyClose,
     referrals: invitesShown(flags, rewards),
   });

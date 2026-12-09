@@ -110,6 +110,7 @@ export async function pointsReply(
             reminders: flags.reminders,
             referrals: flags.referrals,
             installInvite: flags.installInvite,
+            noSpend: flags.noSpend,
           },
         }),
       ],

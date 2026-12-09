@@ -81,48 +81,6 @@ export type Today = {
   incomes: { n: number; total: Decimal };
 };
 
-/** Contento después de «Hoy no gasté» (agencia 09/12, sin texto de puntos en v1). */
-export const NO_SPEND_BUBBLE = "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥";
-
-/**
- * La burbuja de Rocco. En v1: Contento (`Fino, hoy van {n}: {total}`: los gastos de hoy; si solo
- * entró plata, lo que entró), Contento después de «Hoy no gasté» (el agradecimiento) o Esperando
- * (nada anotado hoy: por la mañana antes de las 12:00, si no, el de la tarde). `{nombre}` se omite
- * con su coma si no se sabe.
- */
-export function bubbleFor(v: {
-  now: Date;
-  name: string | null;
-  today: Today;
-  noSpendToday?: boolean;
-}): {
-  state: "esperando" | "contento";
-  text: string;
-} {
-  const { expenses, incomes } = v.today;
-  if (expenses.n + incomes.n > 0) {
-    const pick = expenses.n > 0 ? expenses : incomes;
-    const total = formatMoney(pick.total, "USD");
-    return {
-      state: "contento",
-      text: pick.n === 1 ? `Fino, hoy va 1: ${total}` : `Fino, hoy van ${pick.n}: ${total}`,
-    };
-  }
-  if (v.noSpendToday) return { state: "contento", text: NO_SPEND_BUBBLE };
-  const { h } = caracasClock(v.now);
-  if (h < 12)
-    return {
-      state: "esperando",
-      text: v.name
-        ? `¡Buenos días, ${v.name}! ¿Qué anotamos hoy?`
-        : "¡Buenos días! ¿Qué anotamos hoy?",
-    };
-  return {
-    state: "esperando",
-    text: v.name ? `¿Qué anotamos hoy, ${v.name}?` : "¿Qué anotamos hoy?",
-  };
-}
-
 /**
  * C10, el `aria-label` de la escena: `Rocco {estado}. Hoy salieron {total} y entraron {total}.
  * Racha de {n} días. Tasa BCV del {fecha}: {tasa} Bs por dólar.` Sin tasa, sin esa frase.
@@ -133,13 +91,22 @@ export function sceneLabel(v: {
   streak: number;
   rate: { date: string; value: Decimal } | null;
 }): string {
+  return `Rocco ${v.state}. ${sceneLabelRest(v)}`;
+}
+
+/** C10 sin `Rocco {estado}.`: lo demás no cambia con los toques. */
+export function sceneLabelRest(v: {
+  today: Today;
+  streak: number;
+  rate: { date: string; value: Decimal } | null;
+}): string {
   const out = formatMoney(v.today.expenses.total, "USD");
   const inn = formatMoney(v.today.incomes.total, "USD");
   const days = v.streak === 1 ? "Racha de 1 día." : `Racha de ${v.streak} días.`;
   const rate = v.rate
     ? ` Tasa BCV del ${ddmm(v.rate.date)}: ${rateText(v.rate.value)} Bs por dólar.`
     : "";
-  return `Rocco ${v.state}. Hoy salieron ${out} y entraron ${inn}. ${days}${rate}`;
+  return `Hoy salieron ${out} y entraron ${inn}. ${days}${rate}`;
 }
 
 // ---------------------------------------------------------------- enlaces

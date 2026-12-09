@@ -21,6 +21,11 @@ import { caracasMonth } from "./usage";
 export const POINT_RULES = {
   record_day: 5,
   close_day: 2,
+  /**
+   * Casita v2 (agencia 09/12): «Hoy no gasté» en un día sin gastos. Si después se anota un gasto
+   * ese día, se quita y queda el +5 de `record_day`.
+   */
+  no_spend_day: 2,
   signup_done: 20,
   panel_connected: 20,
   accounts_2: 15,
@@ -42,7 +47,14 @@ export const ONE_TIME_RULES = [
   "employee_joined",
   "app_installed",
 ] as const satisfies readonly PointRule[];
-export const DAILY_RULES = ["record_day", "close_day", "streak_bonus"] as const;
+export const DAILY_RULES = ["record_day", "close_day", "no_spend_day", "streak_bonus"] as const;
+
+/**
+ * Closet (casita, agencia 09/12): los canjes van al mismo libro con esta regla y puntos negativos.
+ * No cuentan para lo ganado: el nivel y los regalos salen solo de lo ganado y nunca bajan por un
+ * canje. Disponibles = ganados − canjeados.
+ */
+export const CLOSET_RULE = "closet_redeem";
 
 /** Bono de racha por hito: se repite cada 30 días (7, 15, 30, 37, 45, 60…). */
 export const STREAK_BONUS: Record<number, number> = { 7: 25, 15: 50, 30: 100 };

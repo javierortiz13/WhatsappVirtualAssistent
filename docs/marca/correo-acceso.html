@@ -1,8 +1,12 @@
 <!--
   Correo de acceso de Rocco (Supabase → Authentication → Emails → Templates).
   Va igual en "Confirm signup" y en "Magic Link". Asunto: Tu enlace para entrar a Rocco 🐾
-  No cambies /auth/confirm?token_hash={{ .TokenHash }}&type=email: hace que el enlace sirva
-  aunque se abra en otro dispositivo. {{ .SiteURL }} es la Site URL (https://holarocco.com).
+  No cambies ?token_hash={{ .TokenHash }}&type=email: hace que el enlace sirva aunque se abra en
+  otro dispositivo. {{ .RedirectTo }} (casita v2, agencia 09/12) es el emailRedirectTo que manda el
+  panel, ya con /auth/confirm (${DASHBOARD_URL}/auth/confirm): el enlace vuelve a donde se pidió
+  (producción o el preview de casita). Supabase solo lo respeta si está EXACTO en Redirect URLs;
+  si no, pone la Site URL y el enlace se rompe. Por eso, antes de cambiar la plantilla:
+  https://holarocco.com/auth/confirm y la del preview de casita en Redirect URLs, exactas.
   08/12 (agencia): el mismo correo trae el código de 6 dígitos ({{ .Token }}), con el mismo
   vencimiento, para entrar desde la app instalada en iPhone (que no comparte sesión con Safari).
   Se cambia en Supabase el mismo día del deploy del campo del código en /login, nunca antes.
@@ -15,7 +19,7 @@
         <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:#12302a">¡Epa! Aquí está tu enlace para entrar</h1>
         <p style="margin:0 0 24px;font-size:16px;line-height:1.5;color:#4b5a55">Toca el botón y entras a tu dashboard de Rocco. Sin contraseña.</p>
         <p style="margin:0 0 24px">
-          <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
+          <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email"
              style="display:inline-block;background:#0f7b5f;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 28px;border-radius:999px">Entrar a Rocco</a>
         </p>
         <p style="margin:0 0 24px;font-size:16px;line-height:1.5;color:#4b5a55">O escribe este código: <strong style="font-size:22px;letter-spacing:4px;color:#12302a">{{ .Token }}</strong></p>

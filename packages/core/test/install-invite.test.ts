@@ -423,19 +423,20 @@ describe("invitación a instalar (A-0059)", () => {
       }
     });
 
-    it("la lista de puntos del chat no pasa de 1.024 con ninguna combinación de interruptores", () => {
+    it("la lista de puntos del chat no pasa de 1.024 con ninguna combinación de interruptores (también «Hoy no gasté» +2)", () => {
       const on = [false, true];
       for (const business of on)
         for (const dailyClose of on)
           for (const reminders of on)
             for (const referrals of on)
-              for (const installInvite of on) {
-                const out = es.pointsHow({
-                  business,
-                  flags: { dailyClose, reminders, referrals, installInvite },
-                });
-                expect(out.body.length).toBeLessThanOrEqual(1024);
-              }
+              for (const installInvite of on)
+                for (const noSpend of on) {
+                  const out = es.pointsHow({
+                    business,
+                    flags: { dailyClose, reminders, referrals, installInvite, noSpend },
+                  });
+                  expect(out.body.length).toBeLessThanOrEqual(1024);
+                }
       // El peor caso (negocio y todo encendido): la línea de Invitando sin «Las reglas, en…»; el
       // botón «Invitar a alguien» va debajo.
       const worst = es.pointsHow({

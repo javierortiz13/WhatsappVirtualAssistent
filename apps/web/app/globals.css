@@ -2865,3 +2865,30 @@ figure.chat-mock {
   outline: 2px solid var(--mint);
   outline-offset: 2px;
 }
+
+/* Casita v2: las zonas que se tocan (la pizarra y Rocco), invisibles sobre la escena. */
+.casita-hit {
+  position: absolute;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+.casita-hit-board {
+  left: 63%;
+  top: 17%;
+  width: 30%;
+  height: 20%;
+}
+.casita-hit-rocco {
+  left: 6%;
+  bottom: 4%;
+  width: 50%;
+  height: 48%;
+}
+.casita-hit:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 2px;
+}

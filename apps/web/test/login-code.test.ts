@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { clientIp, LOGIN_CODE_MAX, verifyLoginCode } from "../lib/login-code";
 
@@ -105,5 +106,19 @@ describe("código de 6 dígitos", () => {
     expect(
       await verifyLoginCode({ email: "otra@x.com", token: "000000", ip: "9.9.9.9" }, f.deps),
     ).toBe("limited");
+  });
+});
+
+describe("correo de acceso: el enlace vuelve a donde se pidió (casita v2, agencia 09/12)", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  it("la plantilla usa {{ .RedirectTo }} y el panel manda /auth/confirm con DASHBOARD_URL", () => {
+    const html = read("../../../docs/marca/correo-acceso.html");
+    expect(html).toContain('href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email"');
+    expect(html).not.toContain('href="{{ .SiteURL }}');
+    expect(html).toContain("{{ .Token }}");
+    const actions = read("../app/login/actions.ts");
+    expect(actions).toContain("const origin = new URL(env().DASHBOARD_URL).origin;");
+    // `${origin}/auth/confirm`, armado sin plantilla para no confundir al lint.
+    expect(actions).toContain(["emailRedirectTo: `$", "{origin}/auth/confirm`"].join(""));
   });
 });

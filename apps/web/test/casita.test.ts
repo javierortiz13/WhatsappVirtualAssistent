@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   backFor,
   bebederoFor,
-  bubbleFor,
   casitaEnabled,
   comparisonLine,
   fondoFor,
@@ -19,6 +18,7 @@ import {
   waPrefixLink,
 } from "../lib/casita";
 import type { CasitaData } from "../lib/casita-data";
+import { type RoccoSignals, roccoFor } from "../lib/rocco";
 
 /** La casita de Rocco v1 (A-0060): interruptor, escena, textos, enlaces y pestañas. */
 const at = (hhmm: string) => new Date(`2026-12-08T${hhmm}:00-04:00`);
@@ -75,56 +75,6 @@ describe("textos", () => {
     expect(streakText(1)).toBe("1 día");
     expect(streakText(12)).toBe("12 días");
     expect(streakText(0)).toBe("0 días");
-  });
-  it("burbuja Esperando (mañana y tarde), con y sin nombre", () => {
-    const today = { expenses: zero, incomes: zero };
-    expect(bubbleFor({ now: at("09:00"), name: "Ana", today }).text).toBe(
-      "¡Buenos días, Ana! ¿Qué anotamos hoy?",
-    );
-    expect(bubbleFor({ now: at("09:00"), name: null, today }).text).toBe(
-      "¡Buenos días! ¿Qué anotamos hoy?",
-    );
-    expect(bubbleFor({ now: at("12:00"), name: "Ana", today }).text).toBe(
-      "¿Qué anotamos hoy, Ana?",
-    );
-    expect(bubbleFor({ now: at("15:00"), name: null, today }).text).toBe("¿Qué anotamos hoy?");
-  });
-  it("burbuja Contento: «Fino, hoy van {n}: {total}» (1 → «va 1»)", () => {
-    expect(
-      bubbleFor({
-        now: at("10:00"),
-        name: "Ana",
-        today: { expenses: { n: 2, total: new Decimal("18.5") }, incomes: zero },
-      }),
-    ).toEqual({ state: "contento", text: "Fino, hoy van 2: $18,50" });
-    expect(
-      bubbleFor({
-        now: at("10:00"),
-        name: "Ana",
-        today: { expenses: { n: 1, total: new Decimal(5) }, incomes: zero },
-      }).text,
-    ).toBe("Fino, hoy va 1: $5,00");
-    // Después de «Hoy no gasté»: el agradecimiento (sin puntos en v1), a cualquier hora.
-    for (const t of ["09:00", "19:30"])
-      expect(
-        bubbleFor({
-          now: at(t),
-          name: "Ana",
-          today: { expenses: zero, incomes: zero },
-          noSpendToday: true,
-        }),
-      ).toEqual({
-        state: "contento",
-        text: "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥",
-      });
-    // Solo entró plata: lo que entró.
-    expect(
-      bubbleFor({
-        now: at("10:00"),
-        name: "Ana",
-        today: { expenses: zero, incomes: { n: 1, total: new Decimal(60) } },
-      }).text,
-    ).toBe("Fino, hoy va 1: $60,00");
   });
   it("C10: el aria-label de la escena, con la tasa y su fecha", () => {
     expect(
@@ -224,7 +174,8 @@ vi.mock("next/navigation", () => ({ redirect: () => {}, usePathname: () => "/ini
 vi.mock("../app/(app)/casita/actions", () => ({ markNoSpendAction: async () => {} }));
 
 describe("la casita, dibujada", () => {
-  const base: CasitaData = {
+  type Base = Omit<CasitaData, "rocco">;
+  const base: Base = {
     name: "Ana",
     today: { expenses: zero, incomes: zero },
     records: 0,
@@ -235,9 +186,36 @@ describe("la casita, dibujada", () => {
     rate: { date: "2026-12-08", value: new Decimal("936.96") },
   };
   afterEach(() => vi.resetModules());
-  const draw = async (data: CasitaData, now = at("09:00")) => {
+  /** Rocco como lo calcula el servidor, con lo de la prueba (un día normal, racha que sigue). */
+  const rocco = (d: Base, now: Date, extra: Partial<RoccoSignals> = {}) =>
+    roccoFor({
+      now,
+      name: d.name,
+      today: d.today,
+      lastRecord: d.today.expenses.n ? "expense" : d.today.incomes.n ? "income" : null,
+      noSpendToday: d.noSpendToday,
+      keptToday: d.records > 0 || d.noSpendToday,
+      streak: d.streak,
+      daysSinceKept: 0,
+      accountDays: 30,
+      xp: Boolean(d.points),
+      levelUpToday: null,
+      firstRecordToday: false,
+      budget: { over: null, warn: null },
+      busyDay: null,
+      dayClosed: false,
+      seen: new Set(),
+      ...extra,
+    });
+  const draw = async (data: Base, now = at("09:00"), extra: Partial<RoccoSignals> = {}) => {
     const { CasitaHome } = await import("../app/(app)/casita/casita-home");
-    return renderToStaticMarkup(createElement(CasitaHome, { data, now, waNumber: "584120000000" }));
+    return renderToStaticMarkup(
+      createElement(CasitaHome, {
+        data: { ...data, rocco: rocco(data, now, extra) },
+        now,
+        waNumber: "584120000000",
+      }),
+    );
   };
 
   it("C7 «Hoy no gasté» cuando se puede; escondido cuando hoy hay gastos", async () => {
@@ -256,8 +234,13 @@ describe("la casita, dibujada", () => {
     const html = await draw({ ...base, noSpendToday: true, canNoSpend: false });
     expect(html).toContain("Anotar algo más");
     expect(html).toContain("bebedero-lleno.webp");
-    expect(html).toContain("¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥");
+    // Con xp, los +2 (borrador de Contenido); sin xp, el texto de v1.
+    expect(html).toContain(
+      "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥 +2 puntos",
+    );
     expect(html).not.toContain("¿Qué anotamos hoy");
+    const noXp = await draw({ ...base, noSpendToday: true, canNoSpend: false, points: null });
+    expect(noXp).toContain("La racha sigue 🔥</p>");
     expect(html).not.toContain(">Hoy no gasté<");
   });
 
@@ -289,9 +272,9 @@ describe("la casita, dibujada", () => {
     const imgs = html.match(/<img [^>]*>/g) ?? [];
     expect(imgs.length).toBeGreaterThan(4);
     for (const i of imgs) expect(i).toMatch(/width="\d+"[^>]*height="\d+"/);
-    const rocco = imgs.find((i) => i.includes("1-esperando")) ?? "";
+    const roccoImg = imgs.find((i) => i.includes("1-esperando")) ?? "";
     const plato = imgs.find((i) => i.includes("plato-")) ?? "";
-    expect(rocco).not.toContain('loading="lazy"');
+    expect(roccoImg).not.toContain('loading="lazy"');
     expect(plato).toContain('loading="lazy"');
   });
 });

@@ -1,5 +1,5 @@
 import { rows, sql, type Tx } from "@caja/db";
-import { type Level, levelKind } from "../billing/rewards";
+import { CLOSET_RULE, type Level, levelKind } from "../billing/rewards";
 import { caracasMonth } from "../billing/usage";
 import { addDays, businessDateOf } from "../domain/dates";
 
@@ -48,9 +48,9 @@ export async function pointsStats(tx: Tx, tenantId: string, now: Date): Promise<
           and to_char(business_date, 'YYYY-MM') = ${month}), 0)::text as month,
         coalesce(sum(points) filter (where points > 0 and business_date >= ${since14}::date), 0)::text
           as d14,
-        count(*) filter (where points < 0)::text as rev,
+        count(*) filter (where points < 0 and rule <> 'no_spend_day')::text as rev,
         (select points_level from app.tenant where id = ${tenantId}) as level
-      from app.points_event where tenant_id = ${tenantId}
+      from app.points_event where tenant_id = ${tenantId} and rule <> ${CLOSET_RULE}
     `),
   );
   const grants = rows<{

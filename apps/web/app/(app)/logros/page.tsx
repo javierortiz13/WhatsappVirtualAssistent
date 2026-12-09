@@ -91,6 +91,7 @@ export default async function Logros() {
       reminders: flags.reminders,
       referrals: flags.referrals,
       installInvite: flags.installInvite,
+      noSpend: flags.noSpend,
     },
   });
   // T-2: las reglas y la fecha, igual que /puntos (P-16): las líneas de invitaciones quedan desde
@@ -98,6 +99,7 @@ export default async function Logros() {
   const rules = es.pointsRules({
     dailyClose: flags.dailyClose,
     referrals: flags.referrals || Boolean(rewards.referralsOnSince),
+    noSpend: flags.noSpend,
   });
   const updated = es.rulesUpdatedOn([rewards.dailyCloseChangedOn, rewards.referralsChangedOn]);
   const todayChip = es.logrosToday(v.today);
