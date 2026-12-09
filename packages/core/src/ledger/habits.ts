@@ -1,4 +1,15 @@
-import { and, desc, eq, type Queryable, rows, schema, sql, type Tx } from "@caja/db";
+import {
+  and,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  type Queryable,
+  rows,
+  schema,
+  sql,
+  type Tx,
+} from "@caja/db";
 import { addDays, businessDateOf, type IsoDate, weekday } from "../domain/dates";
 
 /**
@@ -182,7 +193,11 @@ export async function habitHistory(db: Queryable, n = 10): Promise<HabitHistoryE
 
 // ---------------------------------------------------------------- racha
 
-export type StreakDayState = "recorded" | "no_spend" | "none";
+/**
+ * `protected`: un día sin nada que un protector de racha (casita v4) cubrió. Cuenta para la racha,
+ * pero no como día con registro (no da +5 ni cuenta para «la mitad de los días» de los bonos).
+ */
+export type StreakDayState = "recorded" | "no_spend" | "protected" | "none";
 
 export type Streak = {
   /** Días seguidos que terminan hoy o ayer (hoy, si todavía no cuenta, no corta la racha). */
@@ -229,9 +244,78 @@ export async function keptDays(tx: Tx, tenantId: string): Promise<Map<string, St
   return new Map(found.map((r) => [r.d, r.recorded ? "recorded" : "no_spend"] as const));
 }
 
+// ---------------------------------------------------------------- protector de racha (casita v4)
+
+/** Serializa lo del closet de un negocio (compras y protectores) dentro de la transacción. */
+export async function lockCloset(tx: Tx, tenantId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`closet:${tenantId}`}))`);
+}
+
+/**
+ * Usa los protectores de racha (casita v4): cada día ya cerrado (antes de hoy, Caracas) que quedó
+ * sin nada anotado y sin «Hoy no gasté», justo después de un día que contó, gasta uno y la racha
+ * sigue. Solo sirve un protector que ya tenía ese día; sin uno, la racha se corta ahí. Da lo mismo
+ * cuándo corra (es como si se usara a medianoche). Idempotente: devuelve cuántos usó.
+ */
+export async function applyStreakShields(tx: Tx, tenantId: string, now: Date): Promise<number> {
+  const shields = await tx
+    .select()
+    .from(schema.streakShield)
+    .where(eq(schema.streakShield.tenantId, tenantId));
+  if (!shields.some((s) => !s.usedOn)) return 0;
+  await lockCloset(tx, tenantId);
+  const fresh = await tx
+    .select()
+    .from(schema.streakShield)
+    .where(eq(schema.streakShield.tenantId, tenantId));
+  const unused = fresh
+    .filter((s) => !s.usedOn)
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  if (!unused.length) return 0;
+  const kept = await keptDays(tx, tenantId);
+  const covered = new Set<string>([
+    ...kept.keys(),
+    ...fresh.flatMap((s) => (s.usedOn ? [s.usedOn] : [])),
+  ]);
+  const yesterday = addDays(businessDateOf(now), -1);
+  // Desde el día en que compró el primero sin usar: cada día cerrado sin nada, justo después de un
+  // día que contó, gasta uno que ya tuviera ese día. Igual que si se hubiera usado a medianoche.
+  const first = businessDateOf(unused[0]?.createdAt ?? now);
+  let used = 0;
+  for (let d = first; d <= yesterday && unused.length; d = addDays(d, 1)) {
+    if (covered.has(d) || !covered.has(addDays(d, -1))) continue;
+    const i = unused.findIndex((s) => businessDateOf(s.createdAt) <= d);
+    if (i < 0) continue;
+    const [s] = unused.splice(i, 1);
+    if (!s) break;
+    await tx
+      .update(schema.streakShield)
+      .set({ usedOn: d })
+      .where(and(eq(schema.streakShield.id, s.id), isNull(schema.streakShield.usedOn)));
+    covered.add(d);
+    used += 1;
+  }
+  return used;
+}
+
+/**
+ * Los días que cuentan para la racha y sus bonos: los de `keptDays` más los que cubrió un
+ * protector (`protected`). `keptDays` sigue siendo solo lo que hizo el negocio.
+ */
+export async function streakDays(tx: Tx, tenantId: string): Promise<Map<string, StreakDayState>> {
+  const kept = await keptDays(tx, tenantId);
+  const used = await tx
+    .select({ day: schema.streakShield.usedOn })
+    .from(schema.streakShield)
+    .where(and(eq(schema.streakShield.tenantId, tenantId), isNotNull(schema.streakShield.usedOn)));
+  for (const u of used) if (u.day && !kept.has(u.day)) kept.set(u.day, "protected");
+  return kept;
+}
+
 /** La racha del negocio a hoy (US-101). Todo lo demás (tarjeta, Inicio, métricas) sale de aquí. */
 export async function streakFor(tx: Tx, tenantId: string, now: Date): Promise<Streak> {
-  const kept = await keptDays(tx, tenantId);
+  await applyStreakShields(tx, tenantId, now);
+  const kept = await streakDays(tx, tenantId);
   const today = businessDateOf(now);
   const yesterday = addDays(today, -1);
   const isKept = (d: IsoDate) => kept.has(d);

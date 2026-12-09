@@ -42,9 +42,11 @@ export function StreakCard({ streak, personal }: { streak: Streak; personal: boo
               ? "anotado"
               : d.state === "no_spend"
                 ? noSpend
-                : isToday
-                  ? "todavía no"
-                  : "sin registros";
+                : d.state === "protected"
+                  ? "cuidado por el protector de racha"
+                  : isToday
+                    ? "todavía no"
+                    : "sin registros";
           return (
             <li key={d.date} className={`streak-day ${d.state}`}>
               <span className="streak-dot" aria-hidden="true" />

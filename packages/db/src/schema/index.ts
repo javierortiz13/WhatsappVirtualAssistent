@@ -846,6 +846,55 @@ export const pointsEvent = app.table(
   ],
 );
 
+/** Su closet (0042): lo comprado o tomado de temporada, uno por artículo y negocio. */
+export const closetItem = app.table(
+  "closet_item",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    itemId: text("item_id").notNull(),
+    source: text("source").notNull(),
+    price: integer("price").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("closet_item_tenant_item").on(t.tenantId, t.itemId)],
+);
+
+/** Lo que Rocco tiene puesto (0042): uno por tipo. */
+export const closetWorn = app.table(
+  "closet_worn",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    slot: text("slot").notNull(),
+    itemId: text("item_id").notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("closet_worn_tenant_slot").on(t.tenantId, t.slot)],
+);
+
+/** Protectores de racha (0042): `usedOn` es el día que protegió. */
+export const streakShield = app.table(
+  "streak_shield",
+  {
+    id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    usedOn: date("used_on"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("streak_shield_tenant_token").on(t.tenantId, t.token),
+    uniqueIndex("streak_shield_tenant_used").on(t.tenantId, t.usedOn),
+  ],
+);
+
 /** El regalo de cada nivel (0035) y, con P4-B, los de invitaciones. */
 export const rewardGrant = app.table(
   "reward_grant",

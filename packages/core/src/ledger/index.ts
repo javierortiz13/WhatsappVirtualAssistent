@@ -2,6 +2,7 @@ export * from "./accounts";
 export * from "./attachments";
 export * from "./budgets";
 export * from "./categories";
+export * from "./closet";
 export * from "./drafts";
 export * from "./exchange";
 export * from "./expenses";

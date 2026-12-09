@@ -136,11 +136,12 @@ describe("casitaData (base de prueba)", () => {
     expect((await load(tn.id)).rocco.state).toBe("echado");
   });
 
-  it("puntos: los disponibles y el nivel, con xp", async () => {
+  it("puntos y huesitos: al lanzar, iguales (sin canjes); el nivel, con xp", async () => {
     const tn = await tenant();
     const d = await load(tn.id);
     expect(d.points).toMatchObject({ level: 1, levelName: "Cachorro" });
     // Los 20 de terminar el registro.
     expect(d.points?.total).toBe(20);
+    expect(d.points?.huesitos).toBe(20);
   });
 });

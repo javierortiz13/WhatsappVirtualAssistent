@@ -2170,6 +2170,11 @@ figure.chat-mock {
   /* Medio lleno: se distingue de "sin registros" por la forma, no solo por el color (WCAG 1.4.1). */
   background: linear-gradient(90deg, var(--mint) 50%, transparent 50%);
 }
+/* Casita v4: un día cuidado por el protector de racha (borde punteado, sin relleno). */
+.streak-day.protected .streak-dot {
+  border-style: dashed;
+  border-color: var(--mint);
+}
 .streak-legend {
   display: flex;
   flex-wrap: wrap;
@@ -3062,4 +3067,53 @@ figure.chat-mock {
   display: grid;
   gap: 10px;
   margin-top: 10px;
+}
+.casita-closet-group {
+  display: grid;
+  gap: 8px;
+}
+.casita-closet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.casita-closet-item {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 12px 10px;
+  border-radius: 18px;
+  background: var(--card);
+  text-align: center;
+}
+.casita-closet-item.locked {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.casita-closet-art {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.casita-closet-name {
+  font-size: 14px;
+  line-height: 1.25;
+}
+.casita-closet-state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.casita-btn.small {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.casita-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

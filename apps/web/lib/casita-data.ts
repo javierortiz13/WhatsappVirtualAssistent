@@ -30,10 +30,10 @@ export type CasitaData = {
   /** «Hoy no gasté» (C7): con `noSpend` encendido y nada anotado hoy (ni gastos ni ingresos). */
   canNoSpend: boolean;
   /**
-   * Con `xp`. `total` = los disponibles (ganados − canjeados, el saldo del closet); el nivel sale
-   * de lo ganado.
+   * Con `xp`. `total` = los puntos ganados (de por vida: el nivel); `huesitos` = ganados −
+   * canjeados (lo que se gasta en el closet, casita v4).
    */
-  points: { total: number; level: Level; levelName: string } | null;
+  points: { total: number; huesitos: number; level: Level; levelName: string } | null;
   rate: { date: string; value: Decimal } | null;
   /** Casita v2: el estado de Rocco, su imagen y su burbuja. */
   rocco: Rocco;
@@ -118,7 +118,12 @@ export async function casitaData(
       await syncPoints(tx, tenantId, now, { flags, ...(preview ? { noSpendSince: today } : {}) });
       const v = await pointsView(tx, tenantId, now);
       const bal = await pointsBalance(tx, tenantId, now);
-      points = { total: bal.available, level: v.level, levelName: LEVEL_NAMES[v.level] };
+      points = {
+        total: bal.earned,
+        huesitos: bal.available,
+        level: v.level,
+        levelName: LEVEL_NAMES[v.level],
+      };
     }
 
     // Lo que necesita Rocco: el último registro de hoy, la primera anotación, el «día movido»,

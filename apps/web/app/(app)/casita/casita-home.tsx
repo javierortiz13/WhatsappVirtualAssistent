@@ -63,6 +63,9 @@ export function CasitaHome({
           <>
             <span className="casita-pill">{data.points.total} pts</span>
             <span className="casita-pill level">{data.points.levelName}</span>
+            <a className="casita-pill" href="/closet">
+              {data.points.huesitos} huesitos
+            </a>
           </>
         ) : null}
       </div>

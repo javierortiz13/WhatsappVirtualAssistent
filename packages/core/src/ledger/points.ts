@@ -37,7 +37,14 @@ import {
 import { caracasMonth } from "../billing/usage";
 import { addDays, businessDateOf, type IsoDate } from "../domain/dates";
 import { type Logger, silentLogger } from "../log";
-import { type HabitSettings, habitSettings, keptDays, type StreakDayState } from "./habits";
+import {
+  applyStreakShields,
+  type HabitSettings,
+  habitSettings,
+  keptDays,
+  type StreakDayState,
+  streakDays,
+} from "./habits";
 
 /**
  * Puntos (PRD hábitos v4.2.1, fase 4, US-414/US-415). Un libro, `points_event`: una fila por regla
@@ -233,7 +240,9 @@ export async function syncPoints(
       now,
     );
   }
-  const bonuses = streakBonuses(kept);
+  // Casita v4: los días cubiertos por un protector cuentan para la corrida, no como registro.
+  await applyStreakShields(tx, tenantId, now);
+  const bonuses = streakBonuses(await streakDays(tx, tenantId));
   for (const [key, b] of bonuses) {
     if (b.date < since || b.date > today) continue;
     await award(

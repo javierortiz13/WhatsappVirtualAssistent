@@ -182,7 +182,7 @@ describe("la casita, dibujada", () => {
     streak: 3,
     noSpendToday: false,
     canNoSpend: true,
-    points: { total: 340, level: 2, levelName: "Guardián" },
+    points: { total: 340, huesitos: 300, level: 2, levelName: "Guardián" },
     rate: { date: "2026-12-08", value: new Decimal("936.96") },
   };
   afterEach(() => vi.resetModules());
@@ -256,6 +256,8 @@ describe("la casita, dibujada", () => {
     expect(html).toContain("936,96");
     expect(html).toContain("3 días");
     expect(html).toContain("340 pts");
+    // C2 (v4): los huesitos, que abren el closet.
+    expect(html).toContain('href="/closet">300 huesitos');
     expect(html).toContain("Guardián");
     expect(html).toContain("fondos/manana.webp");
     expect(html).toContain("¡Buenos días, Ana! ¿Qué anotamos hoy?");
@@ -264,6 +266,7 @@ describe("la casita, dibujada", () => {
   it("sin xp, ni puntos ni nivel", async () => {
     const html = await draw({ ...base, points: null });
     expect(html).not.toContain("pts");
+    expect(html).not.toContain("huesitos");
   });
 
   it("imágenes con width y height; Rocco y el fondo primero, lo demás lazy", async () => {
