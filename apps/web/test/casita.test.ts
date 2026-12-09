@@ -104,6 +104,19 @@ describe("textos", () => {
         today: { expenses: { n: 1, total: new Decimal(5) }, incomes: zero },
       }).text,
     ).toBe("Fino, hoy va 1: $5,00");
+    // Después de «Hoy no gasté»: el agradecimiento (sin puntos en v1), a cualquier hora.
+    for (const t of ["09:00", "19:30"])
+      expect(
+        bubbleFor({
+          now: at(t),
+          name: "Ana",
+          today: { expenses: zero, incomes: zero },
+          noSpendToday: true,
+        }),
+      ).toEqual({
+        state: "contento",
+        text: "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥",
+      });
     // Solo entró plata: lo que entró.
     expect(
       bubbleFor({
@@ -243,6 +256,8 @@ describe("la casita, dibujada", () => {
     const html = await draw({ ...base, noSpendToday: true, canNoSpend: false });
     expect(html).toContain("Anotar algo más");
     expect(html).toContain("bebedero-lleno.webp");
+    expect(html).toContain("¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥");
+    expect(html).not.toContain("¿Qué anotamos hoy");
     expect(html).not.toContain(">Hoy no gasté<");
   });
 

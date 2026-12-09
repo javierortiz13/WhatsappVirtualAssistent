@@ -81,12 +81,21 @@ export type Today = {
   incomes: { n: number; total: Decimal };
 };
 
+/** Contento después de «Hoy no gasté» (agencia 09/12, sin texto de puntos en v1). */
+export const NO_SPEND_BUBBLE = "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥";
+
 /**
- * La burbuja de Rocco. En v1, dos estados: Esperando (nada anotado hoy: por la mañana antes de las
- * 12:00, si no, el de la tarde) o Contento (`Fino, hoy van {n}: {total}`: los gastos de hoy; si
- * solo entró plata, lo que entró). `{nombre}` se omite con su coma si no se sabe.
+ * La burbuja de Rocco. En v1: Contento (`Fino, hoy van {n}: {total}`: los gastos de hoy; si solo
+ * entró plata, lo que entró), Contento después de «Hoy no gasté» (el agradecimiento) o Esperando
+ * (nada anotado hoy: por la mañana antes de las 12:00, si no, el de la tarde). `{nombre}` se omite
+ * con su coma si no se sabe.
  */
-export function bubbleFor(v: { now: Date; name: string | null; today: Today }): {
+export function bubbleFor(v: {
+  now: Date;
+  name: string | null;
+  today: Today;
+  noSpendToday?: boolean;
+}): {
   state: "esperando" | "contento";
   text: string;
 } {
@@ -99,6 +108,7 @@ export function bubbleFor(v: { now: Date; name: string | null; today: Today }): 
       text: pick.n === 1 ? `Fino, hoy va 1: ${total}` : `Fino, hoy van ${pick.n}: ${total}`,
     };
   }
+  if (v.noSpendToday) return { state: "contento", text: NO_SPEND_BUBBLE };
   const { h } = caracasClock(v.now);
   if (h < 12)
     return {

@@ -49,7 +49,12 @@ export function CasitaHome({
   now: Date;
   waNumber: string | null;
 }) {
-  const bubble = bubbleFor({ now, name: data.name, today: data.today });
+  const bubble = bubbleFor({
+    now,
+    name: data.name,
+    today: data.today,
+    noSpendToday: data.noSpendToday,
+  });
   const anotar = waPrefixLink(waNumber, "Anotar: ");
   const cobre = waPrefixLink(waNumber, "Cobré: ");
   const label = sceneLabel({
