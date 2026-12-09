@@ -31,6 +31,7 @@ const base = (o: Partial<RoccoSignals> = {}): RoccoSignals => ({
   daysSinceKept: 1,
   accountDays: 40,
   xp: true,
+  noSpendPoints: 2,
   levelUpToday: null,
   firstRecordToday: false,
   budget: { over: null, warn: null },
@@ -71,7 +72,7 @@ describe("cada estado", () => {
       ).text,
     ).toBe("¡Eso! Entraron $60,00. Anotado 💵");
     expect(roccoFor(base({ noSpendToday: true, keptToday: true })).text).toBe(
-      `${NO_SPEND_BUBBLE} +2 puntos`,
+      "¡Gracias por el agüita! Día tranquilo: +2 pts. La racha sigue 🔥",
     );
     expect(roccoFor(base({ noSpendToday: true, keptToday: true, xp: false })).text).toBe(
       NO_SPEND_BUBBLE,
@@ -92,10 +93,10 @@ describe("cada estado", () => {
   it("Racha en peligro: desde las 18:00, racha ≥ 2 y nada hoy; con el bono si faltan ≤ 2 días", () => {
     expect(roccoFor(base({ now: at("18:00"), streak: 3 }))).toMatchObject({
       state: "racha_en_peligro",
-      text: "¡Tu racha de 3 días se apaga a medianoche! Un gasto o un «Hoy no gasté» y la salvamos.",
+      text: "¡Tu racha de 3 días se apaga a medianoche! Anota algo o toca «Hoy no gasté» y la salvamos.",
     });
     expect(roccoFor(base({ now: at("19:00"), streak: 5 })).text).toBe(
-      "¡Tu racha de 5 días se apaga a medianoche! Un gasto o un «Hoy no gasté» y la salvamos. Te faltan 2 días para el bono de los 7.",
+      "¡Tu racha de 5 días se apaga a medianoche! Anota algo o toca «Hoy no gasté» y la salvamos. Te faltan 2 días para el bono de los 7.",
     );
     expect(roccoFor(base({ now: at("19:00"), streak: 14 })).text).toContain(
       "Te faltan 1 días para el bono de los 15.",

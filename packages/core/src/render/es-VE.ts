@@ -2781,16 +2781,16 @@ export function installAskReply(): Outbound {
 }
 
 /**
- * «Anotar:» o «Cobré:» solos, desde los botones de la casita (A-0060). BORRADOR: Contenido manda el
- * final. No registra nada.
+ * «Anotar:» o «Cobré:» solos, desde los botones de la casita (A-0060): textos finales de Contenido.
+ * No registra nada.
  */
 export function panelPrefixAsk(kind: "anotar" | "cobre"): Outbound {
   return {
     type: "text",
     body:
       kind === "cobre"
-        ? "¿Cuánto cobraste? Escríbeme el monto y de qué fue."
-        : "¿Qué anotamos? Escríbeme el gasto o mándame un audio.",
+        ? "¿Cuánto cobraste y de qué? Por ejemplo: cobré 20$ de un corte. También me lo puedes decir en un audio."
+        : "¿Qué anotamos? Por ejemplo: 15$ de champú. También me puedes mandar un audio o la foto de la factura.",
   };
 }
 

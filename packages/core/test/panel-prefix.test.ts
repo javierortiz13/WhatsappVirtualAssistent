@@ -103,7 +103,9 @@ describe("«Anotar:» y «Cobré:» en el bot", () => {
   it("«Cobré:» solo → Rocco pregunta cuánto, sin la IA y sin registrar", async () => {
     const calls = h.llm.calls;
     expect(await h.send("Cobré:")).toBe(es.panelPrefixAsk("cobre").body);
-    expect(es.panelPrefixAsk("cobre").body).toContain("¿Cuánto cobraste?");
+    expect(es.panelPrefixAsk("cobre").body).toBe(
+      "¿Cuánto cobraste y de qué? Por ejemplo: cobré 20$ de un corte. También me lo puedes decir en un audio.",
+    );
     expect(h.llm.calls).toBe(calls);
     expect(await movements()).toHaveLength(0);
   });
@@ -121,7 +123,9 @@ describe("«Anotar:» y «Cobré:» en el bot", () => {
   it("«Anotar:» solo → Rocco pregunta qué anotar, sin la IA y sin registrar", async () => {
     const calls = h.llm.calls;
     expect(await h.send("Anotar: ")).toBe(es.panelPrefixAsk("anotar").body);
-    expect(es.panelPrefixAsk("anotar").body).toContain("¿Qué anotamos?");
+    expect(es.panelPrefixAsk("anotar").body).toBe(
+      "¿Qué anotamos? Por ejemplo: 15$ de champú. También me puedes mandar un audio o la foto de la factura.",
+    );
     expect(h.llm.calls).toBe(calls);
     expect(await movements()).toHaveLength(0);
   });

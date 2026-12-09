@@ -199,6 +199,7 @@ describe("la casita, dibujada", () => {
       daysSinceKept: 0,
       accountDays: 30,
       xp: Boolean(d.points),
+      noSpendPoints: 2,
       levelUpToday: null,
       firstRecordToday: false,
       budget: { over: null, warn: null },
@@ -234,10 +235,8 @@ describe("la casita, dibujada", () => {
     const html = await draw({ ...base, noSpendToday: true, canNoSpend: false });
     expect(html).toContain("Anotar algo más");
     expect(html).toContain("bebedero-lleno.webp");
-    // Con xp, los +2 (borrador de Contenido); sin xp, el texto de v1.
-    expect(html).toContain(
-      "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥 +2 puntos",
-    );
+    // Con xp, los +2 (texto final de Contenido); sin xp, el texto de v1.
+    expect(html).toContain("¡Gracias por el agüita! Día tranquilo: +2 pts. La racha sigue 🔥");
     expect(html).not.toContain("¿Qué anotamos hoy");
     const noXp = await draw({ ...base, noSpendToday: true, canNoSpend: false, points: null });
     expect(noXp).toContain("La racha sigue 🔥</p>");

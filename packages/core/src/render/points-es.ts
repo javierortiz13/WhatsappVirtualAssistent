@@ -42,16 +42,16 @@ export type PointsFlags = {
   noSpend?: boolean;
 };
 
-/**
- * Casita v2, «Hoy no gasté» +2 (agencia 09/12). BORRADORES: Contenido manda los textos finales.
- */
+/** Casita v2, «Hoy no gasté» +2 (agencia 09/12): textos finales de Contenido. */
 export const NO_SPEND_POINTS = {
-  chatLine: (p: number) => `• Tocar *Hoy no gasté* un día sin gastos: +${p}`,
-  panelAction: "«Hoy no gasté» en un día sin gastos",
-  panelNote: "Si después anotas un gasto ese día, se quitan y quedan los +5 de anotar.",
+  chatLine: (p: number) => `• Marcar *Hoy no gasté* en un día sin gastos: +${p}`,
+  panelAction: "Marcar «Hoy no gasté» en un día sin gastos",
+  /** `record`: los puntos de anotar (`record_day`). */
+  panelNote: (record: number) =>
+    `Si ese día anotas un gasto después, cambian por los +${record} de anotar.`,
   rulesClause: "marcas un día sin gastos, ",
   rulesLine: (p: number) =>
-    `Un día sin gastos que marcas con «Hoy no gasté» suma ${p} puntos. Si después anotas un gasto ese día, esos ${p} se quitan y quedan los puntos de anotar.`,
+    `Un día sin gastos que marcas con «Hoy no gasté» suma ${p} puntos, una vez por día. Si ese mismo día anotas un gasto después, esos puntos cambian por los de anotar; un ingreso no los cambia.`,
 } as const;
 
 // ---------------------------------------------------------------- RW1a, RW1b
@@ -419,7 +419,7 @@ export function pointsHowRows(v: { business: boolean; flags: PointsFlags }): {
               {
                 action: NO_SPEND_POINTS.panelAction,
                 points: `+${p.no_spend_day}`,
-                note: NO_SPEND_POINTS.panelNote,
+                note: NO_SPEND_POINTS.panelNote(p.record_day),
                 rule: "no_spend_day",
               },
             ]

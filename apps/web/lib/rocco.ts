@@ -64,6 +64,8 @@ export type RoccoSignals = {
   accountDays: number;
   /** Con `xp`: los +2 de «Hoy no gasté» y la subida de nivel. */
   xp: boolean;
+  /** Los puntos de «Hoy no gasté» (`POINT_RULES.no_spend_day`), para la burbuja con `xp`. */
+  noSpendPoints: number;
   /** El nivel al que subió hoy (su nombre), con `xp`. */
   levelUpToday: string | null;
   /** La primera anotación del negocio fue hoy. */
@@ -90,8 +92,12 @@ export type Rocco = {
 
 /** Contento después de «Hoy no gasté» (agencia 09/12). */
 export const NO_SPEND_BUBBLE = "¡Gracias por el agüita! Día tranquilo, anotado. La racha sigue 🔥";
-/** Con `xp` (casita v2): los +2. BORRADOR: Contenido manda el texto final. */
-export const NO_SPEND_BUBBLE_XP = `${NO_SPEND_BUBBLE} +2 puntos`;
+/**
+ * Con `xp` (casita v2): los puntos de `no_spend_day` (texto final de Contenido). Los puntos llegan
+ * como señal: este archivo también va al cliente y no importa `@caja/core`.
+ */
+export const noSpendBubbleXp = (p: number) =>
+  `¡Gracias por el agüita! Día tranquilo: +${p} pts. La racha sigue 🔥`;
 
 /** Los hitos de racha que celebra Rocco. */
 const STREAK_MILESTONES = [7, 15, 30];
@@ -123,7 +129,11 @@ function everyday(v: RoccoSignals): Rocco {
     };
   }
   if (v.noSpendToday)
-    return { state: "contento", text: v.xp ? NO_SPEND_BUBBLE_XP : NO_SPEND_BUBBLE, moment: null };
+    return {
+      state: "contento",
+      text: v.xp ? noSpendBubbleXp(v.noSpendPoints) : NO_SPEND_BUBBLE,
+      moment: null,
+    };
   const { h } = caracasClock(v.now);
   return h < 12
     ? {
@@ -196,7 +206,7 @@ export function roccoFor(v: RoccoSignals): Rocco {
     const bonus = d <= 2 ? ` Te faltan ${d} días para el bono de los ${meta}.` : "";
     return {
       state: "racha_en_peligro",
-      text: `¡Tu racha de ${v.streak} días se apaga a medianoche! Un gasto o un «Hoy no gasté» y la salvamos.${bonus}`,
+      text: `¡Tu racha de ${v.streak} días se apaga a medianoche! Anota algo o toca «Hoy no gasté» y la salvamos.${bonus}`,
       moment: null,
     };
   }
