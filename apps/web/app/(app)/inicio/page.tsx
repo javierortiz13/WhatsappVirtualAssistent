@@ -58,7 +58,14 @@ export default async function Inicio({
     const now = new Date();
     return (
       <CasitaHome
-        data={await casitaData(tenant.id, session.user.id, now)}
+        data={
+          await casitaData(
+            tenant.id,
+            session.user.id,
+            now,
+            env().CASITA_PREVIEW && env().VERCEL_ENV !== "production",
+          )
+        }
         now={now}
         waNumber={env().PLATFORM_WA_NUMBER ?? null}
       />

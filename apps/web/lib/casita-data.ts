@@ -79,6 +79,11 @@ export async function casitaData(
   tenantId: string,
   userId: string,
   now: Date = new Date(),
+  /**
+   * El preview de la casita (CASITA_PREVIEW, fuera de producción): los +2 de «Hoy no gasté» de hoy
+   * se pueden probar antes del deploy, sin pagar días pasados.
+   */
+  preview = false,
 ): Promise<CasitaData> {
   const today = todayInCaracas();
   const [rate, flags, [account]] = await Promise.all([
@@ -109,7 +114,7 @@ export async function casitaData(
     // Los puntos primero: una subida de nivel de esta sincronización ya cuenta para Rocco.
     let points: CasitaData["points"] = null;
     if (flags.xp) {
-      await syncPoints(tx, tenantId, now, { flags });
+      await syncPoints(tx, tenantId, now, { flags, ...(preview ? { noSpendSince: today } : {}) });
       const v = await pointsView(tx, tenantId, now);
       const bal = await pointsBalance(tx, tenantId, now);
       points = { total: bal.available, level: v.level, levelName: LEVEL_NAMES[v.level] };

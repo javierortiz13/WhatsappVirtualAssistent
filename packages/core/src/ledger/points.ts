@@ -59,7 +59,15 @@ export type PointsState = {
   onlySetup: boolean;
 };
 
-type Ctx = { flags: HabitSettings; settings: RewardSettings };
+type Ctx = {
+  flags: HabitSettings;
+  settings: RewardSettings;
+  /**
+   * Solo el preview de la casita: los +2 de «Hoy no gasté» desde este día aunque el deploy todavía
+   * no haya marcado `noSpendPointsSince` (para probarlos sin pagar días pasados).
+   */
+  noSpendSince?: IsoDate;
+};
 
 const REV = ":rev";
 
@@ -213,10 +221,11 @@ export async function syncPoints(
       now,
     );
   }
-  // Casita v2: +2 por «Hoy no gasté» en un día sin gastos (desde que se encendió `xp`).
+  // Casita v2: +2 por «Hoy no gasté» en un día sin gastos, desde el deploy (sin retroactivo).
   const noSpend = await noSpendDays(tx, tenantId);
+  const noSpendSince = settings.noSpendPointsSince ?? ctx?.noSpendSince ?? null;
   for (const [date, spent] of noSpend) {
-    if (spent || date < since || date > today) continue;
+    if (spent || !noSpendSince || date < since || date < noSpendSince || date > today) continue;
     await award(
       tx,
       tenantId,
@@ -565,6 +574,14 @@ export async function runPointsHousekeeping(
   const flags = await habitSettings(db);
   if (!flags.xp) return { released: 0, synced: 0 };
   let settings = await rewardSettings(db);
+  // Casita v2: el día del deploy de los +2 de «Hoy no gasté» (sin retroactivo, agencia 09/12).
+  if (!settings.noSpendPointsSince)
+    settings = await saveRewardSettings(
+      db,
+      { noSpendPointsSince: businessDateOf(now) },
+      "system",
+      now,
+    );
   const month = caracasMonth(now).key;
   const today = businessDateOf(now);
   const ctx = { now, rewardsOn: flags.rewards, ceilingUsd: settings.monthlyCeilingUsd };

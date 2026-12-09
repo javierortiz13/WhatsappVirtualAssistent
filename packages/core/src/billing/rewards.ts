@@ -122,6 +122,12 @@ export type RewardSettings = {
   /** Alerta de /admin (A46): el mes con el que se pasó el tope dos meses seguidos. */
   alertMonth: string | null;
   alertDismissed: boolean;
+  /**
+   * Casita v2 (agencia 09/12): desde qué día de Caracas suman los +2 de «Hoy no gasté». Sin
+   * retroactivo: la marca el mantenimiento de puntos del worker la primera vez que corre con este
+   * código (el día del deploy). Sin fecha, no suman.
+   */
+  noSpendPointsSince: IsoDate | null;
 };
 
 export const REWARD_DEFAULTS: RewardSettings = {
@@ -135,6 +141,7 @@ export const REWARD_DEFAULTS: RewardSettings = {
   sweptOn: null,
   alertMonth: null,
   alertDismissed: false,
+  noSpendPointsSince: null,
 };
 const KEY = "rewards";
 
@@ -167,6 +174,7 @@ export async function rewardSettings(db: Queryable): Promise<RewardSettings> {
     sweptOn: isoOrNull(v.sweptOn),
     alertMonth: monthOrNull(v.alertMonth),
     alertDismissed: v.alertDismissed === true,
+    noSpendPointsSince: isoOrNull(v.noSpendPointsSince),
   };
 }
 

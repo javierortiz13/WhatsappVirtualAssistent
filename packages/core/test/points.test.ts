@@ -855,6 +855,25 @@ describe("puntos (P4-A)", () => {
         }),
       );
     const balance = (id: string) => withTenant(t.db, id, (tx) => pointsBalance(tx, id, NOW));
+    beforeEach(async () => {
+      // El día del deploy de los +2, hace 60 días (como si ya estuviera desplegado).
+      await saveRewardSettings(t.db, { noSpendPointsSince: addDays(TODAY, -60) }, "test", NOW);
+    });
+    /** Borra la fecha del deploy de los +2 (como antes del deploy). */
+    const undeploy = async () => {
+      const [r] = await t.db
+        .select()
+        .from(schema.appSetting)
+        .where(eq(schema.appSetting.key, "rewards"));
+      const value = { ...((r?.value ?? {}) as Record<string, unknown>) };
+      delete value.noSpendPointsSince;
+      await t.db
+        .update(schema.appSetting)
+        .set({ value })
+        .where(eq(schema.appSetting.key, "rewards"));
+    };
+    const noSpendKeys = async (id: string) =>
+      (await events(id)).filter((e) => e.rule === "no_spend_day").map((e) => e.refKey);
 
     it("un día sin gastos marcado: +2, una sola vez", async () => {
       const tn = await tenant();
@@ -905,6 +924,34 @@ describe("puntos (P4-A)", () => {
       await noSpend(tn, 0);
       expect(await sync(tn.id)).toBeNull();
       expect(await sumRule(tn.id, "no_spend_day")).toBe(0);
+    });
+
+    it("sin retroactivo: sin la fecha del deploy no suman; el mantenimiento la marca y lo de antes no se paga", async () => {
+      const tn = await tenant();
+      await noSpend(tn, 3);
+      await noSpend(tn, 0);
+      await undeploy();
+      expect((await rewardSettings(t.db)).noSpendPointsSince).toBeNull();
+      await sync(tn.id);
+      expect(await sumRule(tn.id, "no_spend_day")).toBe(0);
+      // El primer mantenimiento con este código (el día del deploy) marca la fecha.
+      await runPointsHousekeeping(t.db, NOW);
+      expect((await rewardSettings(t.db)).noSpendPointsSince).toBe(TODAY);
+      await sync(tn.id);
+      // Solo desde hoy: el día sin gastos de hace 3 días no se paga.
+      expect(await noSpendKeys(tn.id)).toEqual([TODAY]);
+      // Otro mantenimiento, días después, no la mueve.
+      await runPointsHousekeeping(t.db, new Date(NOW.getTime() + 2 * DAY));
+      expect((await rewardSettings(t.db)).noSpendPointsSince).toBe(TODAY);
+    });
+
+    it("preview de la casita, sin la fecha del deploy: solo el día de hoy, nunca días pasados", async () => {
+      const tn = await tenant();
+      await noSpend(tn, 2);
+      await noSpend(tn, 0);
+      await undeploy();
+      await withTenant(t.db, tn.id, (tx) => syncPoints(tx, tn.id, NOW, { noSpendSince: TODAY }));
+      expect(await noSpendKeys(tn.id)).toEqual([TODAY]);
     });
 
     it("saldo: disponibles = ganados − canjeados; el nivel sale de lo ganado y no baja", async () => {
