@@ -347,3 +347,24 @@ export function budgetNote(
     return { text: `Ojo: vas en ${b.pct} %`, warn: true };
   return { text: `Te quedan ${formatMoney(b.remainingUsd, "USD")}`, warn: false };
 }
+
+// ---------------------------------------------------------------- textos vacíos (Contenido, 09/12)
+
+/** S1 sin resultados: «este mes» en el mes actual; si no, «en {mes}». */
+export function emptyMovements(v: {
+  q: string;
+  ym: string;
+  today: string;
+  monthName: string;
+}): string {
+  const current = v.ym === v.today.slice(0, 7);
+  if (v.q) return current ? `Nada con «${v.q}» este mes.` : `Nada con «${v.q}» en ${v.monthName}.`;
+  return current ? "Nada anotado este mes." : `Nada anotado en ${v.monthName}.`;
+}
+
+/** S2 sin ingresos: personal «ingresos»; negocio «ingresos ni ventas». */
+export function emptyIncome(monthName: string, personal: boolean): string {
+  return personal
+    ? `En ${monthName} no hay ingresos anotados.`
+    : `En ${monthName} no hay ingresos ni ventas anotados.`;
+}

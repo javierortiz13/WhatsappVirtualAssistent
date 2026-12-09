@@ -3,12 +3,12 @@ import { Decimal, formatMoney, monthNameEs } from "@caja/core/domain";
 import { withTenant } from "@caja/db";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { donutSlices, waPrefixLink } from "@/lib/casita";
+import { donutSlices, emptyIncome, waPrefixLink } from "@/lib/casita";
 import { casitaMode } from "@/lib/casita-mode";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { monthOf, movementsBetween, shiftMonth, todayInCaracas } from "@/lib/queries";
-import { requireTenant } from "@/lib/session";
+import { isPersonalTenant, requireTenant } from "@/lib/session";
 import { CasitaDonut, SliceDot } from "../../casita/casita-donut";
 import { IconChevronLeft, IconChevronRight } from "../../icons";
 import { MovementRowView } from "../../movements-list";
@@ -32,9 +32,10 @@ export default async function Ingresos({
   const today = todayInCaracas();
   const ym = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.mes ?? "") ? (sp.mes as string) : today.slice(0, 7);
   const month = monthOf(ym);
-  const [sources, recent] = await Promise.all([
+  const [sources, recent, personal] = await Promise.all([
     withTenant(db(), tenant.id, (tx) => incomeByCategory(tx, tenant.id, month.from, month.to)),
     movementsBetween(tenant.id, month.from, month.to, 5, { type: "income" }),
+    isPersonalTenant(tenant.id),
   ]);
   const slices = donutSlices(
     sources.map((c) => ({ key: c.id ?? "ninguna", name: c.name, usd: new Decimal(c.usd) })),
@@ -93,7 +94,7 @@ export default async function Ingresos({
           </div>
         </>
       ) : (
-        <p className="casita-compare">En {monthName} no hay ingresos anotados.</p>
+        <p className="casita-compare">{emptyIncome(monthName, personal)}</p>
       )}
       {recent.length ? (
         <>

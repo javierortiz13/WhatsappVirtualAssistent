@@ -13,6 +13,8 @@ import {
   dayName,
   donutGradient,
   donutSlices,
+  emptyIncome,
+  emptyMovements,
   groupByDay,
   rowTags,
   tabFor,
@@ -60,6 +62,22 @@ describe("S1: encabezado de día y etiquetas", () => {
       "lo anotó alguien del equipo",
     ]);
     expect(rowTags({ sourceChannel: "dashboard", authorRole: null, authorName: null })).toEqual([]);
+  });
+});
+
+describe("textos vacíos (Contenido, 09/12)", () => {
+  const v = { q: "", ym: "2026-12", today: "2026-12-09", monthName: "noviembre" };
+  it("S1: este mes, otro mes, y con búsqueda", () => {
+    expect(emptyMovements(v)).toBe("Nada anotado este mes.");
+    expect(emptyMovements({ ...v, ym: "2026-11" })).toBe("Nada anotado en noviembre.");
+    expect(emptyMovements({ ...v, q: "pan" })).toBe("Nada con «pan» este mes.");
+    expect(emptyMovements({ ...v, q: "pan", ym: "2026-11" })).toBe("Nada con «pan» en noviembre.");
+  });
+  it("S2: personal e ingresos; negocio, ingresos ni ventas", () => {
+    expect(emptyIncome("diciembre", true)).toBe("En diciembre no hay ingresos anotados.");
+    expect(emptyIncome("diciembre", false)).toBe(
+      "En diciembre no hay ingresos ni ventas anotados.",
+    );
   });
 });
 

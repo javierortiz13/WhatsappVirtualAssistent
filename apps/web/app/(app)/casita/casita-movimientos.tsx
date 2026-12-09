@@ -1,5 +1,5 @@
 import { formatMoney, monthNameEs } from "@caja/core/domain";
-import { dayHeader, groupByDay, rowTags } from "@/lib/casita";
+import { dayHeader, emptyMovements, groupByDay, rowTags } from "@/lib/casita";
 import {
   type CasitaMovementFilter,
   type CasitaMovementRow,
@@ -193,7 +193,12 @@ export async function CasitaMovimientos({
         ))
       ) : (
         <p className="casita-compare">
-          {q ? `Nada con «${q}» en este mes.` : "Nada anotado en este mes."}
+          {emptyMovements({
+            q,
+            ym,
+            today,
+            monthName: monthNameEs(month.from).toLowerCase(),
+          })}
         </p>
       )}
     </div>
